@@ -387,7 +387,218 @@ a:hover { color: var(--accent-text); }
   .footer-email { overflow-wrap: break-word; }
 }
 
-/* ---------- Stub pages (Phase 1 only; replaced in Phases 2–3) ---------- */
+/* ---------- Icons ---------- */
+
+/* Inline SVG arrow (src/partials/arrow.html); the latin font subset has no "→". */
+.icon-arrow {
+  display: inline-block;
+  flex: none;
+  width: 0.9em;
+  height: 0.9em;
+  margin-left: 0.4em;
+  vertical-align: -0.1em;
+}
+
+.accent { color: var(--accent-text); }
+
+/* ---------- Homepage: shared section furniture ---------- */
+
+.section { padding-block: 72px 40px; }
+.eyebrow { margin-bottom: 14px; }
+.section-title { margin-bottom: 36px; }
+.section-title-sm { font-size: clamp(36px, 4.5vw, 44px); margin-bottom: 24px; }
+
+/* ---------- Hero ---------- */
+
+.hero { padding-block: 88px 64px; }
+.hero-eyebrow { margin-bottom: 28px; }
+.hero-title .accent { display: block; }
+.hero-lede { margin-top: 36px; }
+.hero-actions { margin-top: 40px; display: flex; flex-wrap: wrap; gap: 12px; }
+
+/* ---------- Four takes (slates) ---------- */
+
+.takes { padding-block: 56px 64px; }
+.takes-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-bottom: 28px;
+}
+.slates { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 16px; }
+.slate { min-width: 0; background: var(--slate); border: 1px solid var(--line-dark); }
+.slate-body { padding: 20px 22px 24px; }
+.on-ink .slate-rank {
+  margin-top: 10px;
+  font-family: var(--font-display);
+  font-size: 64px;
+  line-height: 0.95;
+  color: var(--paper);
+}
+.slate-field { font-size: 28px; color: var(--muted-dark); }
+.on-ink .slate-top {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent-on-ink);
+}
+.on-ink .slate-top-ng { color: var(--muted-dark); }
+.ng {
+  padding: 1px 6px;
+  border: 1.5px solid var(--accent-on-ink);
+  color: var(--accent-on-ink);
+  text-decoration: none;
+  cursor: help;
+}
+.on-ink .slate-note { margin-top: 14px; font-size: 15px; line-height: 1.45; color: var(--paper); }
+
+/* ---------- 01 Flagship ---------- */
+
+.flagship { padding-top: 96px; }
+.flagship-title { max-width: 900px; font-size: clamp(44px, 6vw, 80px); line-height: 0.95; }
+.flagship-grid { margin-top: 48px; display: flex; flex-wrap: wrap; gap: 48px; }
+
+.story { flex: 1 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 26px; counter-reset: step; }
+.story li { display: grid; grid-template-columns: 28px minmax(0, 1fr); column-gap: 20px; counter-increment: step; }
+.story li::before {
+  content: counter(step);
+  grid-row: span 2;
+  font-family: var(--font-display);
+  font-size: 40px;
+  line-height: 1;
+  color: var(--accent-text);
+}
+.story-step { font-size: 17px; line-height: 1.55; }
+.story p { margin-top: 4px; }
+
+.scorecard { flex: 1 1 420px; min-width: 0; align-self: flex-start; background: var(--card); border: var(--rule); }
+.scorecard .table caption {
+  padding: 16px 20px;
+  border-bottom: var(--rule);
+  color: var(--ink);
+  text-transform: uppercase;
+}
+.scorecard-run { float: right; margin-left: 12px; color: var(--muted); text-transform: none; }
+.scorecard .table th, .scorecard .table td { padding: 14px 20px; }
+.scorecard .table thead th { padding-block: 12px; }
+.scorecard-note { padding: 14px 20px 18px; border-top: var(--rule); font-size: 14px; color: var(--muted); }
+
+.flagship-media { margin-top: 40px; display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch; }
+.shot { flex: 2 1 420px; min-width: 0; background: var(--card); border: var(--rule); }
+.shot img { width: 100%; }
+.shot figcaption { padding: 10px 14px; border-top: var(--rule); }
+.flagship-links { flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.flagship-links .label { margin-top: 4px; text-transform: none; }
+
+/* ---------- 02 Selected work ---------- */
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px; }
+.card { min-width: 0; display: flex; flex-direction: column; background: var(--card); border: var(--rule); }
+.card-head { padding: 24px 24px 0; }
+.card-head h3 { margin-top: 8px; font-size: 24px; }
+.split { margin: 20px 24px 0; display: grid; gap: 12px; font-size: 15px; }
+.split > div { padding: 12px 14px; }
+.split-model { background: var(--paper); }
+.split dd { margin-top: 4px; }
+.card-result { margin: 18px 24px 0; font-size: 15px; }
+.card-links { margin-top: auto; padding: 16px 24px 20px; display: flex; flex-wrap: wrap; gap: 0 24px; font-size: 15px; font-weight: 600; }
+.card-links a { display: inline-flex; align-items: center; min-height: 44px; }
+
+.row-card {
+  margin-top: 20px;
+  padding: 22px 24px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 32px;
+  border: var(--rule);
+}
+.row-card-body { flex: 1 1 520px; min-width: 0; }
+.row-card h3 { margin-top: 6px; font-size: 22px; }
+.row-card-body p:last-child { margin-top: 6px; font-size: 15px; }
+.row-card .card-links { margin: 0; padding: 0; }
+
+/* ---------- 03 Archive ---------- */
+
+.archive { border-top: var(--rule); font-size: 16px; }
+.archive li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 24px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--line);
+}
+.archive a { flex: 0 0 280px; display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.archive p { flex: 1 1 400px; min-width: 0; padding-block: 10px; }
+
+/* ---------- 04 Writing ---------- */
+
+.posts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px; }
+.post { position: relative; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 22px 24px; border: var(--rule); }
+.post h3 { font-size: 20px; font-weight: 600; line-height: 1.3; }
+.post-draft { border: 1.5px dashed var(--accent-text); }
+.post-link { text-decoration: none; }
+.post-link::after { content: ""; position: absolute; inset: 0; } /* whole card is the target */
+.post:hover .post-link { color: var(--accent-text); text-decoration: underline; }
+
+/* ---------- 05 About ---------- */
+
+.about { padding-bottom: 72px; }
+.about-grid { display: flex; flex-wrap: wrap; gap: 40px 64px; }
+.about-grid > * { flex: 1 1 420px; min-width: 0; }
+.about-text { margin-top: 18px; }
+.facts-list { border-top: var(--rule); font-size: 15px; }
+.facts-list > div { display: flex; flex-wrap: wrap; gap: 4px 20px; padding-block: 12px; border-bottom: 1px solid var(--line); }
+.facts-list dt { flex: 0 0 140px; padding-top: 3px; }
+.facts-list dd { flex: 1 1 240px; min-width: 0; }
+
+/* ---------- Homepage on phones (Mobile.dc.html) ---------- */
+
+@media (max-width: 599px) {
+  .section { padding-block: 44px 32px; }
+  .hero { padding-block: 40px 36px; }
+  .hero-eyebrow { margin-bottom: 18px; font-size: 11px; }
+  .hero-lede { margin-top: 22px; font-size: 17px; }
+  .hero-actions { margin-top: 26px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .hero-actions .span-all { grid-column: 1 / -1; }
+  .hero-actions .btn { width: 100%; }
+  .hero-actions .btn-primary { justify-content: flex-start; min-height: 50px; }
+
+  .takes { padding-block: 32px 36px; }
+  .takes-head { margin-bottom: 20px; }
+  .slates { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .slate .stripe { height: 12px; background: repeating-linear-gradient(-45deg, var(--paper) 0 10px, var(--ink) 10px 20px); }
+  .slate-body { padding: 12px 14px 14px; }
+  .on-ink .slate-rank { margin-top: 6px; font-size: 44px; }
+  .slate-field { display: block; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.04em; }
+  .on-ink .slate-top { margin-top: 2px; font-size: 11px; }
+  .on-ink .slate-note { margin-top: 10px; font-size: 13px; line-height: 1.4; }
+
+  .flagship { padding-top: 44px; }
+  .flagship-grid { margin-top: 28px; gap: 28px; }
+  .story { gap: 20px; }
+  .story li { grid-template-columns: 22px minmax(0, 1fr); column-gap: 14px; }
+  .story li::before { font-size: 32px; }
+  .scorecard .table { font-size: 15px; }
+  .scorecard .table caption, .scorecard .table th, .scorecard .table td, .scorecard-note { padding-inline: 10px; }
+  .scorecard .table thead th { white-space: normal; }
+  .scorecard-run { float: none; display: block; margin: 4px 0 0; }
+  .flagship-media { margin-top: 24px; }
+
+  .card-head, .card-links { padding-inline: 18px; }
+  .split, .card-result { margin-inline: 18px; }
+  .row-card { padding: 18px; }
+  .archive p { padding-block: 0 10px; }
+  .post { padding: 18px; }
+}
+
+/* ---------- Stub pages (case studies until Phases 3–4) ---------- */
 
 .stub { padding-block: 88px 64px; }
 

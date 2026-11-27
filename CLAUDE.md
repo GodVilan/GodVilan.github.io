@@ -89,11 +89,34 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 
 ## 6. Status — update at the end of every phase
 
-**Phase 1 — complete, 2026-11-26; awaiting Srikanth's review.** `npm run build && npm run check`
-pass (0 errors, 4 warnings: `/#work`, `/#takes`, `/#writing`, `/#about` have no target ids until
-Phase 2). Three stub pages render through the pipeline; fonts load only from `/assets/fonts`
-(checked in the browser: no external requests, CSP header applied, no overflow at 320px, focus
-ring visible on paper and ink). Not verified: a Vercel deploy of this config.
+**Phase 2 — built, 2026-11-26; awaiting Srikanth's review.** Homepage `src/pages/index.html`
+has all seven sections, using 53 facts. Stubs added for `/work/evidence-review`, `/medsguard`,
+`/deletion-audit` and `/dare-rec`. `npm run build` passes. `npm run check` **fails, by design, on
+one todo fact only: `me.workauth`** (hero eyebrow, which ends in a bare "·" until it is filled);
+it warns on the unverified `me.gla` and `me.gla.labs`.
+Checked in the browser at 320/375/768/1024/1440px: no horizontal overflow (page or any card),
+every text node ≥4.5:1 contrast, every link ≥44px tall, headings h1 → h2 → h3, keyboard focus
+visible. Arrows in links are `<!-- @include arrow -->` (inline SVG, aria-hidden); check fails on a
+text `→`/`←` inside `<a>` or `<button>`.
+
+Phase 2 decisions (review round 1, 2026-11-26, applied Srikanth's answers):
+- Srikanth added `orch.hours`, `tf.agents`, `bow.horizon`, `sch.retrieval.spread` and
+  `post.{judge,optim}.{date,read}`; they are used in the Four Takes subtitle, the TalentFabric and
+  Buy or Wait archive lines, the scorecard note and the Medium cards.
+- MedsGuard card's measured line is the write path (HMAC session, single-use token, `mg.ttl`,
+  human confirmation). `mg.redteam.*` stay in facts.json, unused on the homepage.
+- MELD and COVID archive lines stay without numbers (no n). Internship years not shown.
+- The AWS Academy virtual internship is left out (§3 bans AWS Academy as an intro-level
+  certificate).
+- Typed by Srikanth's instruction: "run 1 of 3", "across 3 runs", and the screenshot caption date.
+- DARE-Rec repo link uses the current name `Netflix-Personalized-Recommender` (rename pending);
+  Scholium uses `langgraph-research-agent`.
+- On phones the homepage keeps the full four-step story and table rather than Mobile.dc.html's
+  condensed version; all four slate descriptions show on phones (13px) so the NG mark is
+  explained.
+
+**Phase 1 — complete, 2026-11-26.** Scaffold, build/check/serve, fonts, tokens, partials.
+Not verified: a Vercel deploy of this config.
 
 How the pipeline works (details in the header comments of `scripts/*.mjs`):
 - Pages start with front matter (`title:`, `description:` required; `sitemap: no` optional).
@@ -105,18 +128,18 @@ How the pipeline works (details in the header comments of `scripts/*.mjs`):
   `url()`s; a missing `#fragment` target is only a warning.
 - `npm run serve` (port 4173) applies vercel.json's headers, so CSP problems show up locally.
 - Fonts come from Fontsource's mirror of Google Fonts (`@fontsource/*@5`, latin subset); the
-  latin subset has no `→`, which falls back to a system font.
+  latin subset has no `→`, so arrows in links use the SVG partial `src/partials/arrow.html`.
 
-Left for later phases: the footer has no work-authorization line (`me.workauth` is todo, and
-check would fail) and no `/llms.txt` mention (it doesn't exist until Phase 6).
+Left for later phases: the shared footer has no work-authorization line and no `/llms.txt`
+mention (it doesn't exist until Phase 6).
 `package-lock.json` was deleted in Phase 1 (zero dependencies). Cache: fonts 1 year immutable;
 `/assets/img` 1 day, must-revalidate.
 
 | Phase | State |
 |---|---|
 | 0 Pre-flight (Srikanth) | done (branch, screenshots, commit b5d33c0); `me.workauth`, `mg.redteam.*` still todo; Vercel preview setting not verified |
-| 1 Scaffold, build, tokens, fonts | complete 2026-11-26, awaiting review |
-| 2 Homepage | not started |
+| 1 Scaffold, build, tokens, fonts | complete 2026-11-26 (commit 0051f00) |
+| 2 Homepage | built 2026-11-26, review fixes applied; work authorization removed from the hero by Srikanth's choice; me.gla/me.gla.labs confirmed; awaiting his check + commit |
 | 3 Case-study template + Scholium | not started |
 | 4 Other four case studies | not started |
 | 5 Remove the old site | not started |
@@ -124,7 +147,7 @@ check would fail) and no `/llms.txt` mention (it doesn't exist until Phase 6).
 | 7 QA + launch checklist | not started |
 | 8 Video (after the recording) | not started |
 
-**Open inputs from Srikanth:** work-authorization line; MedsGuard red-team counts; updated résumé
+**Decided 2026-11-26:** work authorization is NOT shown anywhere on the site (`me.workauth` must stay unused). Location is shown as **"United States" only**: never a city or state anywhere (pages, meta, JSON-LD, llms.txt, OG image). All four Orchestrate entries were solo. **Open inputs from Srikanth:** MedsGuard red-team counts (only once a real suite exists); updated résumé
 PDF (the current one quotes retracted numbers); the screen recording; repo renames (yes/no).
 
 ## 7. File map (target)

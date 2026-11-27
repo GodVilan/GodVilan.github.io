@@ -94,12 +94,21 @@
     "ar.covid.mae":      {"value": "138.1", "source": "COVID repo README holdout MAE 138.14", "status": "verified", "checked": "2026-11-17"},
     "ar.covid.cv":       {"value": "137.9", "source": "old site copy (5-fold CV MAE); check against the COVID README", "status": "unverified", "checked": ""},
 
+    "orch.hours":          {"value": "24 hours", "source": "contest window, per README: June 'Final rank' header ('24-hour hackathon'); Aug 'over the 24-hour contest window'; Sep and Oct 'Built solo in 24 hours'", "status": "verified", "checked": "2026-11-26"},
+    "tf.agents":           {"value": "five", "source": "TalentFabric-AI README: 'A five-agent reasoning system'", "status": "verified", "checked": "2026-11-26"},
+    "bow.horizon":         {"value": "90-day", "source": "buy-or-wait-agent README: 'A deterministic 90-day cash-flow simulator'", "status": "verified", "checked": "2026-11-26"},
+    "sch.retrieval.spread":{"value": "0.000", "source": "langgraph-research-agent docs/PHASE4.md §3: Recall@5 and MRR identical across three runs", "status": "verified", "checked": "2026-11-18"},
+    "post.judge.date":     {"value": "Aug 15, 2026", "source": "Medium, 'An AI Judge Read My Repo and Found My Dead Code' (as pulled by the old site's Medium RSS, 2026-11-17)", "status": "verified", "checked": "2026-11-17"},
+    "post.judge.read":     {"value": "31 min", "source": "same, Medium read time", "status": "verified", "checked": "2026-11-17"},
+    "post.optim.date":     {"value": "Apr 7, 2026", "source": "Medium, 'Why Optimizer Choice Matters More Than You Think' (same feed)", "status": "verified", "checked": "2026-11-17"},
+    "post.optim.read":     {"value": "6 min", "source": "same, Medium read time", "status": "verified", "checked": "2026-11-17"},
+
     "me.ms":             {"value": "M.S. Data Science & AI, University of Central Missouri, May 2026", "source": "Srikanth", "status": "verified", "checked": "2026-11-17"},
     "me.gpa":            {"value": "4.0", "source": "Srikanth; transcript", "status": "verified", "checked": "2026-11-17"},
     "me.btech":          {"value": "B.Tech CSE (Hons.), CMR College of Engineering & Technology, 2024", "source": "Srikanth", "status": "verified", "checked": "2026-11-17"},
-    "me.gla":            {"value": "Feb 2025 – May 2026", "source": "old site copy", "status": "unverified", "checked": ""},
-    "me.gla.labs":       {"value": "15+ ML labs per semester for 40+ students", "source": "old site copy", "status": "unverified", "checked": ""},
-    "me.location":       {"value": "Overland Park, KS", "source": "Srikanth", "status": "verified", "checked": "2026-11-17"},
-    "me.workauth":       {"value": "", "source": "Srikanth: one line, e.g. 'Authorized to work in the US' / 'Requires sponsorship from <date>'. Or remove the line from the pages.", "status": "todo", "checked": ""}
+    "me.gla":            {"value": "Feb 2025 – May 2026", "source": "Srikanth, confirmed 2026-11-26", "status": "verified", "checked": "2026-11-26"},
+    "me.gla.labs":       {"value": "15+ ML labs per semester for 40+ students", "source": "Srikanth, confirmed 2026-11-26", "status": "verified", "checked": "2026-11-26"},
+    "me.location":       {"value": "United States", "source": "Srikanth, 2026-11-26: show the country only, never the city or state", "status": "verified", "checked": "2026-11-26"},
+    "me.workauth":       {"value": "", "source": "Srikanth chose not to show work authorization on the site (2026-11-26). Do not use this fact on any page.", "status": "todo", "checked": ""}
   }
 }

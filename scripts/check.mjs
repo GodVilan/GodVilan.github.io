@@ -134,6 +134,10 @@ for (const rel of htmlFiles) {
   if (!desc || !/content\s*=\s*"\s*[^"\s][^"]*"/i.test(desc[0])) err(rel, 'missing meta description');
   const canon = html.match(/<link\s[^>]*rel\s*=\s*"canonical"[^>]*>/i);
   if (!canon || !/href\s*=\s*"[^"]+"/i.test(canon[0])) err(rel, 'missing canonical link');
+  // The latin font subset has no arrows: links and buttons use the SVG in src/partials/arrow.html.
+  for (const m of html.matchAll(/<(a|button)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
+    if (/[←→]|&(larr|rarr);/.test(m[2])) err(rel, `text arrow inside <${m[1]}> at line ${lineOf(html, m.index)}; use <!-- @include arrow -->`);
+  }
   for (const m of html.matchAll(/<img\b[^>]*>/gi)) {
     if (!/\salt\s*=/i.test(m[0])) err(rel, `<img> without alt at line ${lineOf(html, m.index)}: ${m[0].slice(0, 80)}`);
   }
