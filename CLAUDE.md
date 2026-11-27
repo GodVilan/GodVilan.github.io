@@ -89,7 +89,36 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 
 ## 6. Status — update at the end of every phase
 
-**Phase 2 — built, 2026-11-26; awaiting Srikanth's review.** Homepage `src/pages/index.html`
+**Phase 3 — built, 2026-11-26; awaiting Srikanth's review.** `npm run build && npm run check`
+pass: 0 errors, 0 warnings, 73 facts used (all verified). `/work/scholium` follows Case.dc.html
+and is the case-study template:
+- Partials: `case-header` (breadcrumb + All work + Résumé, replaces the main nav),
+  `case-band` (ink title band), `case-next`, `arrow-back`. Front matter drives them: `name`,
+  `kicker`, `summary`, `role`, `shipped`, `stack`, `demo`, `next_url`, `next_name` (values may
+  contain `{{fact:id}}`).
+- Page body, in order: screenshots (a comment marks the Phase 8 video `<figure>` slot) →
+  FRONT (audit sentence, request path as `ol.flow` with `flow-code`/`flow-model`/`flow-in` steps
+  and CSS chevrons, three decisions with "Replaced") → BACK (boxed table, notes, failures,
+  `.ceiling` aside) → Check my work → What I'd do differently → `case-next`.
+- check.mjs now enforces the retracted rule: the value of `sch.v21.retracted` may appear at most
+  once per page in prose, and never in `<head>` or a `<table>` (negative-tested).
+- Verified in the browser at 320/375/768/1024/1440px: no page or box overflow, contrast ≥4.5:1,
+  links ≥44px (except "EVALS.md", inline in a sentence), headings h1→h2→h3→h4.
+
+Phase 3 notes:
+- The request path splits the mockup's "Input guardrail (CODE)": `validate_input` runs code
+  checks and then a **model** scope classifier (fails closed). Critique (MODEL) and Finalize
+  (CODE) are added from the README's graph. Eight steps.
+- Recall@5 is not bolded: PHASE4/POSTMORTEM name no winner there. MRR bolds v2.1.
+- "Every figure regenerates" was narrowed: the billed $ figure comes from the provider's record,
+  entered by hand (said on the page).
+- Trace screenshot caption: recorded 2026-09-22 in the self-hosted Langfuse during the Phase 4
+  run, committed 2026-09-23 (from the trace header and git log). Its README description (an
+  injection example) does not match this image, so the caption says neither.
+- Typed by instruction: sha de699d68, "Phase 4", "three runs", the capture dates.
+- "What I'd do differently" bullets approved by Srikanth 2026-11-26 (POSTMORTEM §8 items 1, 4, 5).
+
+**Phase 2 — committed (f002df0).** Homepage `src/pages/index.html`
 has all seven sections, using 53 facts. Stubs added for `/work/evidence-review`, `/medsguard`,
 `/deletion-audit` and `/dare-rec`. `npm run build` passes. `npm run check` **fails, by design, on
 one todo fact only: `me.workauth`** (hero eyebrow, which ends in a bare "·" until it is filled);
@@ -139,8 +168,8 @@ mention (it doesn't exist until Phase 6).
 |---|---|
 | 0 Pre-flight (Srikanth) | done (branch, screenshots, commit b5d33c0); `me.workauth`, `mg.redteam.*` still todo; Vercel preview setting not verified |
 | 1 Scaffold, build, tokens, fonts | complete 2026-11-26 (commit 0051f00) |
-| 2 Homepage | built 2026-11-26, review fixes applied; work authorization removed from the hero by Srikanth's choice; me.gla/me.gla.labs confirmed; awaiting his check + commit |
-| 3 Case-study template + Scholium | not started |
+| 2 Homepage | built 2026-11-26, review fixes applied; work authorization removed from the hero by Srikanth's choice; me.gla/me.gla.labs confirmed; committed f002df0 |
+| 3 Case-study template + Scholium | built 2026-11-26, check passes, awaiting review |
 | 4 Other four case studies | not started |
 | 5 Remove the old site | not started |
 | 6 SEO, meta, OG image, llms.txt | not started |

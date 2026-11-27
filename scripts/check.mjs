@@ -21,6 +21,8 @@ const PLACEHOLDERS = [
   [/\{\{/, 'unresolved "{{"'], [/\[WORK AUTHORIZATION\]/, '[WORK AUTHORIZATION]'], [/\[N\]/, '[N]'],
   [/\bTODO\b/, 'TODO'], [/lorem/i, 'lorem'],
 ];
+// Retracted results: shown only inside the audit story (see the per-page rule below).
+const RETRACTED = ['sch.v21.retracted'];
 // Things CLAUDE.md §3 says never to show.
 const FORBIDDEN = [[/href\s*=\s*"tel:/i, 'a tel: link (phone number)'], [/hf\.space/i, 'the old HF Space URL']];
 
@@ -134,6 +136,21 @@ for (const rel of htmlFiles) {
   if (!desc || !/content\s*=\s*"\s*[^"\s][^"]*"/i.test(desc[0])) err(rel, 'missing meta description');
   const canon = html.match(/<link\s[^>]*rel\s*=\s*"canonical"[^>]*>/i);
   if (!canon || !/href\s*=\s*"[^"]+"/i.test(canon[0])) err(rel, 'missing canonical link');
+  // Retracted numbers (CLAUDE.md §3): at most once per page, in prose; never in a title, meta or table.
+  for (const id of RETRACTED) {
+    const v = facts[id]?.value;
+    if (!v) continue;
+    const re = new RegExp(`(?<![\\d.])${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d])`, 'g');
+    const inProse = (proseOf(html.replace(/<head>[\s\S]*?<\/head>/i, '')).match(re) || []).length;
+    if (inProse > 1) err(rel, `retracted value ${v} (${id}) appears ${inProse} times; allowed once, in the audit story`);
+    const head = (html.match(/<head>[\s\S]*?<\/head>/i) || [''])[0];
+    if (re.test(head)) err(rel, `retracted value ${v} (${id}) appears in <head> (title or meta)`);
+    re.lastIndex = 0;
+    for (const t of html.match(/<table\b[\s\S]*?<\/table>/gi) || []) {
+      if (re.test(t)) err(rel, `retracted value ${v} (${id}) appears in a table`);
+      re.lastIndex = 0;
+    }
+  }
   // The latin font subset has no arrows: links and buttons use the SVG in src/partials/arrow.html.
   for (const m of html.matchAll(/<(a|button)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
     if (/[←→]|&(larr|rarr);/.test(m[2])) err(rel, `text arrow inside <${m[1]}> at line ${lineOf(html, m.index)}; use <!-- @include arrow -->`);
