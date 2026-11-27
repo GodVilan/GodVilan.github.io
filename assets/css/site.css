@@ -70,6 +70,7 @@
 /* ---------- Tokens ---------- */
 
 :root {
+  --header-h: 81px; /* sticky header incl. its border; 55px on phones */
   --paper: #F3F0E9;
   --ink: #111111;
   --ink-2: #2A2824;
@@ -100,7 +101,7 @@
 }
 
 @media (max-width: 599px) {
-  :root { --pad: 20px; }
+  :root { --pad: 20px; --header-h: 55px; }
 }
 
 /* ---------- Reset ---------- */
@@ -112,7 +113,9 @@ ol[class], ul[class] { padding: 0; list-style: none; }
 img, svg, video, picture { display: block; max-width: 100%; height: auto; }
 input, button, select, textarea { font: inherit; color: inherit; }
 table { border-collapse: collapse; }
-:target { scroll-margin-top: 24px; }
+/* The sticky header covers the top of the viewport: every #fragment jump (and focus scrolling)
+   stops 16px below it. Carried on html only: a scroll-margin on the targets would add to it. */
+html { scroll-padding-top: calc(var(--header-h) + 16px); }
 
 /* ---------- Base typography ---------- */
 
@@ -308,19 +311,29 @@ a:hover { color: var(--accent-text); }
 
 /* ---------- Site header / nav ---------- */
 
-.site-header { border-bottom: 1px solid var(--line); }
+/* Sticky, one row at every width (--header-h tall): the brand on the left, the links on the right.
+   If the links do not fit, their row scrolls sideways; the page never does. No JS. */
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
 
 .site-nav {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 28px;
-  padding-block: 18px;
+  gap: 28px;
+  height: calc(var(--header-h) - 1px);
 }
+.site-nav > nav { flex: 1 1 auto; min-width: 0; }
 
 .brand {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 12px;
   min-height: 44px;
@@ -336,19 +349,27 @@ a:hover { color: var(--accent-text); }
   line-height: 1;
   letter-spacing: 0.02em;
 }
-.brand-name { font-size: 16px; font-weight: 600; }
+.brand-name { font-size: 16px; font-weight: 600; white-space: nowrap; }
 .brand:hover .brand-name { color: var(--accent-text); }
 
+/* The 5px padding keeps the focus ring inside the scrolling row, which clips its overflow. */
 .nav-links {
   display: flex;
-  flex-wrap: wrap;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 4px 26px;
+  gap: 26px;
+  min-width: 0;
+  padding: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
   font-family: var(--font-mono);
   font-size: 13px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
 }
+.nav-links::-webkit-scrollbar { display: none; }
 .nav-links a {
   display: inline-flex;
   align-items: center;
@@ -363,16 +384,39 @@ a:hover { color: var(--accent-text); }
 }
 .nav-links .nav-cta:hover { background: var(--accent-text); color: #FFFFFF; text-decoration: none; }
 
+/* Phones: one row, at most 56px. The SRN mark alone on the left (the name stays its accessible
+   name), the links on the right; the Résumé button becomes a text link, " PDF" stays in its
+   accessible name. */
 @media (max-width: 599px) {
-  .site-nav { padding-block: 12px; gap: 4px 20px; }
+  .site-nav { gap: 16px; }
   .brand-mark { font-size: 26px; padding: 5px 8px 3px; }
-  .brand-name { font-size: 15px; }
-  /* Two rows at most: the brand, then every link on one row. The Résumé button becomes a text
-     link; " PDF" stays in its accessible name. */
-  .nav-links { flex-wrap: nowrap; gap: 0 12px; font-size: 11px; }
+  .brand-name, .nav-cta-ext { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+  .nav-links { gap: 14px; font-size: 11px; }
   .nav-links .nav-cta { padding: 0; background: none; color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px; }
   .nav-links .nav-cta:hover { background: none; color: var(--ink); }
-  .nav-cta-ext { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* Small phones: every link must fit without scrolling. Under 400px the gaps and the header's
+   side padding tighten (at 360-399 the full labels need it); under 360px "Four takes" also shows
+   as "Takes" (the full text stays in the accessible name). Targets stay 44px tall. */
+@media (max-width: 399px) {
+  .site-header .wrap { padding-inline: 12px; }
+  .site-nav { gap: 10px; }
+  .nav-links { gap: 10px; padding-inline: 4px; }
+}
+@media (max-width: 359px) {
+  .nav-xs-hide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+}
+
+/* 600-819px: the homepage's full-size links do not fit beside the name, so their row scrolls.
+   A right-edge fade says so; the end padding lets the last link clear the fade once scrolled.
+   (The case-study header fits at every width.) */
+@media (min-width: 600px) and (max-width: 819px) {
+  .site-nav > .brand + .nav-links {
+    padding-inline-end: 32px;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent);
+  }
 }
 
 /* ---------- Site footer ---------- */
@@ -614,7 +658,7 @@ pre code { font-size: inherit; }
 /* Breadcrumb header */
 .crumbs {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0 12px;
   font-family: var(--font-mono);
@@ -627,6 +671,10 @@ pre code { font-size: inherit; }
 .crumbs a:not(.brand) { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 .crumbs a:not(.brand):hover { text-decoration: underline; }
 .crumbs [aria-current="page"] { color: var(--ink); }
+/* The page name truncates rather than wrapping the header; it is the h1 just below. */
+.crumbs li:last-child { min-width: 0; }
+.crumbs a[aria-current="page"] { display: block; min-width: 0; line-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.site-nav > nav + .nav-links { flex: none; }
 
 /* Ink title band */
 .case-band-inner { padding-block: 64px 56px; }
@@ -771,13 +819,9 @@ pre code { font-size: inherit; }
 .case-next a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
 
 @media (max-width: 599px) {
-  /* Header in two rows: the breadcrumb on one line (the page name truncates; it is the h1 just
-     below), then All work and Résumé. */
-  .site-nav > nav { flex: 1 1 100%; min-width: 0; }
-  .crumbs { flex-wrap: nowrap; font-size: 12px; gap: 0 8px; }
-  .crumbs li { gap: 8px; }
-  .crumbs li:last-child { min-width: 0; }
-  .crumbs a[aria-current="page"] { display: block; min-width: 0; line-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* One-row phone header: the SRN mark, then All work and Résumé. The trail is dropped here;
+     the h1 names the page and All work goes back to its card. */
+  .crumbs li + li { display: none; }
   .case-band-inner { padding-block: 40px 36px; }
   .case-summary { font-size: 18px; }
   .case-meta { margin-top: 28px; }

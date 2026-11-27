@@ -124,7 +124,7 @@ for (const rel of textFiles) {
 let linksChecked = 0;
 let externalSkipped = 0;
 let heaviest = { rel: '', bytes: 0 };
-const missingFrags = new Map(); // link -> pages; a warning until the target sections exist
+const missingFrags = new Map(); // link -> pages; a warning for other links (/#… is an error)
 for (const rel of htmlFiles) {
   const html = read(rel);
 
@@ -184,6 +184,8 @@ for (const rel of htmlFiles) {
     linksChecked++;
     if (!r.file) { err(rel, `broken internal link or asset: ${u}`); continue; }
     if (r.frag && r.file.endsWith('.html') && !idsOf(r.file).has(r.frag)) {
+      // Links into the homepage (/#…: nav sections, "All work" to a project's card) must land.
+      if (u.startsWith('/#')) { err(rel, `link ${u} has no target: no id="${r.frag}" in ${r.file}`); continue; }
       const key = `${u} (no id="${r.frag}" in ${r.file})`;
       missingFrags.set(key, [...(missingFrags.get(key) ?? []), rel]);
     }

@@ -133,6 +133,47 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
     - case studies: the breadcrumb stays on one line and the page name truncates with an
       ellipsis (it is the h1 below); All work and Résumé form the second row;
     - checked at 320/375/599 with every target 44px; desktop is unchanged (one row).
+- **Navigation fixes (Srikanth, 2026-11-27), applied (no JS):**
+  - **Sticky header on every page:** paper background, bottom border, z-index 5 (the skip link
+    is 10 and still shows above it at top 12px). One row at every width, height `--header-h`:
+    81px on desktop, the same as before; 55px below 600px.
+  - **Link row:** the brand sits on the left and the links on the right. If the links do not fit
+    (phones, and 600–800px on desktop), their row scrolls sideways with no scrollbar. The page
+    itself never scrolls sideways. The row has 5px padding so the focus ring isn't clipped.
+  - **Phones (<600px):** the SRN mark alone on the left; the name is visually hidden but stays
+    its accessible name. Résumé is a text link.
+  - **Case-study header:** the breadcrumb truncates the page name with an ellipsis at every
+    width. Phones show SRN, All work and Résumé only; the Work crumb and the page name are
+    `display: none` there, so they leave the phone tab order. Desktop focus order is unchanged
+    (DOM untouched).
+  - **Scroll offset:** carried on `html` only: `scroll-padding-top: calc(var(--header-h) + 16px)`.
+    No scroll-margin on targets, because the two add up. The old `:target` scroll-margin is
+    removed. This also keeps Tab focus out from under the header.
+  - **Homepage ids:** a `<div id="work">` wraps the flagship and selected-work sections, so the
+    nav's Work link still lands on the flagship. The flagship section is `#scholium`; the cards
+    are `#evidence-review`, `#medsguard`, `#deletion-audit` and `#dare-rec`.
+  - **Slug-driven links:** case pages carry `slug:` in front matter. The case-header "Work"
+    crumb, its "All work" link and case-next's "All work" go to `/#{{page.slug}}`.
+  - **check.mjs:** a `/#…` link with no target is now an error (negative-tested); other missing
+    fragments stay warnings.
+  - **Browser-tested at 1440/1024/375/320:**
+    - the header stays at top 0, the same height, while scrolled;
+    - every nav section jump puts its heading below the header;
+    - "All work" from all five case studies, header and bottom link, lands on the project's
+      card with its heading visible;
+    - no page overflow.
+- **Small-phone header (Srikanth, 2026-11-27), applied:**
+  - **Below 400px:** header side padding 12px, gaps 10px.
+    This goes past the 360 Srikanth named because at 360–399 the full labels overflowed
+    by up to 16px.
+  - **Below 360px:** "Four takes" shows as "Takes". "Four&nbsp;" is a visually hidden span
+    (`.nav-xs-hide`), so the accessible name stays "Four takes". It has to be `&nbsp;`: the link
+    is inline-flex, which strips a normal trailing space.
+  - **Phones fit without scrolling:** homepage row 230/230px at 320, 265/265px at 360 and 375.
+    Case-study rows fit at every width. Targets are 44px; no page overflow.
+  - **Fallback fade:** the homepage's full-size link row only scrolls at 600–819px (desktop
+    layout beside the full name). There it gets a right-edge `mask-image` fade, plus 32px end
+    padding so the last link clears the fade once scrolled.
 - **Before launch:** the Writing section's "new post, draft" card must be removed or replaced
   with a real post.
 - Findings that contradicted existing copy (now fixed on the site; the READMEs are Phase 9):
