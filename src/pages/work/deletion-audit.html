@@ -1,6 +1,15 @@
 ---
 title: Deletion Audit Agent — case study — Srikanth Reddy Nandireddy
-description: Case study: a bounded Claude agent reads intent and extracts records; a deterministic rules engine decides each audit.
+description: Case study: a bounded Claude agent reads intent and extracts records from media; a deterministic rules engine decides every deletion audit.
+name: Deletion Audit Agent
+kicker: Case study · Take 4 · Privacy
+summary: Audits data-deletion requests against the evidence. A bounded Claude agent reads intent and extracts records from screenshots and PDFs; a deterministic rules engine decides every status and step.
+role: Solo, in {{fact:orch.hours}}: design, build, eval
+shipped: HackerRank Orchestrate, October · {{fact:orch.oct.rank}} of {{fact:orch.oct.field}}
+stack: Claude (Anthropic API, tool use) · Python · PyMuPDF · pytest
+demo: None: a batch job over the challenge’s CSV files
+next_url: /work/dare-rec
+next_name: DARE-Rec
 ---
 <!doctype html>
 <html lang="en">
@@ -8,11 +17,154 @@ description: Case study: a bounded Claude agent reads intent and extracts record
 <!-- @include head -->
 </head>
 <body>
-<!-- @include nav -->
+<!-- @include case-header -->
 <main id="main">
-  <div class="wrap stub">
-    <h1>Deletion Audit Agent</h1>
-  </div>
+
+<!-- @include case-band -->
+
+  <section class="wrap case-front" aria-labelledby="front-title">
+    <div class="case-head">
+      <span class="case-tag">Front</span>
+      <h2 id="front-title">What was built</h2>
+    </div>
+    <p class="case-lede">Who decides what is fixed in the code. The model answers questions and returns structured facts: did the person ask for deletion, and what does a screenshot or PDF show. Code turns those facts into the status and every step, so the plan follows from the evidence by rule, not from the model’s wording.</p>
+
+    <h3 class="case-sub">The request path</h3>
+    <figure class="diagram-figure">
+      <div class="diagram-frame"><!-- @diagram deletion-audit --></div>
+      <figcaption>
+        <p class="caption">Drawn from code/main.py and the modules it calls. Dashed edges are conditional routes.</p>
+        <ul class="diagram-key" aria-label="Key">
+          <li><span class="key-swatch key-model" aria-hidden="true"></span>Model: the LLM decides</li>
+          <li><span class="key-swatch key-code" aria-hidden="true"></span>Code: deterministic</li>
+          <li><span class="key-swatch key-io" aria-hidden="true"></span>In and out</li>
+          <li><span class="key-line" aria-hidden="true"></span>Conditional route</li>
+        </ul>
+      </figcaption>
+    </figure>
+    <p class="label label-xs flow-foot">Model answers are cached by a hash of the input and of the prompt, so a prompt change re-asks only what it affects. A failed media extraction is flagged and never guessed.</p>
+
+    <h4 class="steps-title">What each step does</h4>
+    <ol class="steps">
+      <li><span class="label label-xs">In</span><span class="step-name">Request, evidence</span><span class="step-note">The deletion request (email, text, audit time) and the challenge’s evidence: database dumps, logs, exports, screenshots and PDFs</span></li>
+      <li><span class="label label-xs">Model</span><span class="step-name">Read media</span><span class="step-note">Before any request is read: one strict submit tool per screenshot or PDF, with a step cap. A failure marks the file unread; there is no fallback guess</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Load evidence</span><span class="step-note">Parses the text evidence and files each media record under the time the manifest says it was captured</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Resolve identity</span><span class="step-note">Exact, case-insensitive matching on current and past identifiers; never fuzzy</span></li>
+      <li><span class="label label-xs">Model</span><span class="step-name">Intent agent</span><span class="step-note">Read-only tools, a strict submit tool and a step cap; decides whether the text asks for deletion. If it never submits or refuses, a negation-aware keyword classifier decides</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Admissible state</span><span class="step-note">Only evidence captured by the audit time sets a record’s state, with named exceptions for ownership and legal holds</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Apply rules</span><span class="step-note">Treatment per record family, ordered steps, evidence IDs, and the status: incomplete if any finding remains. Where ownership is ambiguous it emits no step</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Validator</span><span class="step-note">Checks the output’s invariants; any hard error stops the run</span></li>
+      <li><span class="label label-xs">Out</span><span class="step-name">Output row</span><span class="step-note">Status and steps for the case, joined in case order</span></li>
+    </ol>
+
+    <h3 class="case-sub">Three decisions, and what each rules out</h3>
+    <ul class="decisions">
+      <li class="decision">
+        <h4>The model answers questions; code writes the plan</h4>
+        <p class="label label-xs">Instead of</p>
+        <p>Letting the agent compose the steps, which would tie every step’s fields to the model’s phrasing. The agent submits a typed answer through a strict tool, and the rules do the rest.</p>
+      </li>
+      <li class="decision">
+        <h4>No step rather than a guessed owner</h4>
+        <p class="label label-xs">Instead of</p>
+        <p>Attribution heuristics. A candidate rule was adopted only if it explained gold records with no false positives on the public samples; most were rejected, and an account with an ambiguous owner gets no step.</p>
+      </li>
+      <li class="decision">
+        <h4>A keyword classifier behind the agent</h4>
+        <p class="label label-xs">Instead of</p>
+        <p>Failing the case when the model call fails or refuses. The fallback is recorded in the run report, and every agent answer is compared with it, so a disagreement shows up.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="case-back" aria-labelledby="back-title">
+    <div class="wrap">
+      <div class="case-head">
+        <span class="case-tag case-tag-accent">Back</span>
+        <h2 id="back-title">The scorecard and what went wrong</h2>
+      </div>
+      <p class="case-lede">HackerRank scored the submission, including the {{fact:da.test.n}}-case test set: final score {{fact:orch.oct.final}}, {{fact:orch.oct.rank}} of {{fact:orch.oct.field}}. The second table is my own scorer on the public samples, the only cases with gold answers.</p>
+
+      <div class="back-grid">
+        <div class="back-table">
+          <div class="table-scroll">
+            <table class="table table-boxed">
+              <caption>The final score as HackerRank broke it down (scorecard image in the repo’s README). Each part is out of its own maximum.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Part</th>
+                  <th scope="col" class="num">Score</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Chat transcript</th><td class="num">{{fact:da.chat}}</td></tr>
+                <tr><th scope="row">AI judge interview</th><td class="num">{{fact:da.judge}}</td></tr>
+                <tr><th scope="row">Output CSV</th><td class="num">{{fact:da.csv}}</td></tr>
+                <tr><th scope="row">Code</th><td class="num">{{fact:da.code}}</td></tr>
+                <tr><th scope="row">Final score</th><td class="num">{{fact:orch.oct.final}}</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="table-scroll table-gap">
+            <table class="table table-boxed">
+              <caption>Public samples, scored against their gold answers (code/evaluation/score_sample.py).</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Metric</th>
+                  <th scope="col" class="num">Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Field accuracy on gold steps, every field but the step number</th><td class="num">{{fact:da.field.acc}}</td></tr>
+                <tr><th scope="row">Step sequence exactly right</th><td class="num">{{fact:da.seq.exact}}</td></tr>
+                <tr><th scope="row">Status accuracy*</th><td class="num">{{fact:da.sample.status}}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="table-note">* Public samples; the {{fact:da.test.n}}-case test set is scored by HackerRank. A perfect status score on the samples says they are too easy to separate a good engine from a perfect one.</p>
+          <p class="table-note"><strong>Read it as:</strong> the status is right on the samples and the steps are where it falls short. Every sequence miss is a missing step, never a mis-ordered one.</p>
+        </div>
+
+        <div class="back-failures">
+          <h3>What went wrong</h3>
+          <ul class="failures">
+            <li><strong>Many test cases get no account step.</strong> The deletion worker’s activity rows name no subject, and each batch holds several accounts with overlapping request windows. Partial rules cut the count; where ownership stays ambiguous, the engine still emits nothing.</li>
+            <li><strong>Anonymized analytics records cannot be attributed.</strong> Every identifier on them is null, so their verification steps are missed on the samples.</li>
+            <li><strong>Media extraction is not checked at run time.</strong> It was compared with hand transcriptions during development only.</li>
+            <li><strong>Some rules have no sample to test against.</strong> Legal holds, backups without a restore flag, and owning systems never seen in the gold answers come from the specification alone; their accuracy on the test set is unknown.</li>
+            <li><strong>An unresolved identity returns COMPLETE with no steps.</strong> It is flagged, and no test case hit it, but the right answer is a manual-review path.</li>
+          </ul>
+          <aside class="ceiling" aria-label="Ceiling metric">
+            <p class="label label-xs">Ceiling metric</p>
+            <p>The README reports that the keyword fallback agreed with the agent on all {{fact:da.test.n}} test requests. That shows the intent question was too easy on this set to tell the two apart, not that either one reads intent well.</p>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap case-repro" aria-labelledby="repro-title">
+    <div class="repro-grid">
+      <div class="repro-main">
+        <h2 id="repro-title" class="section-title-sm">Check my work</h2>
+        <p>The rule tests use synthetic fixtures and need no dataset or key. A full run needs the challenge dataset (the README says where to get it) and an Anthropic API key.</p>
+        <pre><code>python3 -m pytest code/tests -q
+python3 code/main.py
+python3 code/evaluation/main.py</code></pre>
+        <p class="repro-note">The sample scores are from the README and the committed evaluation report. I have not re-run them for this page.</p>
+      </div>
+      <div class="repro-links">
+        <a class="btn btn-primary btn-block" href="https://github.com/GodVilan/deletion-audit-agent">Repo and README <!-- @include arrow --></a>
+        <a class="btn btn-secondary btn-block" href="https://github.com/GodVilan/deletion-audit-agent/blob/main/code/docs/LABEL_CONVENTIONS.md">LABEL_CONVENTIONS.md: every rule and why</a>
+        <a class="btn btn-secondary btn-block" href="https://github.com/GodVilan/deletion-audit-agent/blob/main/code/docs/GOLDEN_TRACE.md">GOLDEN_TRACE.md: one case end to end</a>
+        <a class="btn btn-secondary btn-block" href="https://github.com/GodVilan/deletion-audit-agent/blob/main/code/evaluation/evaluation_report.md">evaluation_report.md: the sample scores</a>
+      </div>
+    </div>
+  </section>
+
+<!-- @include case-next -->
+
 </main>
 <!-- @include footer -->
 </body>

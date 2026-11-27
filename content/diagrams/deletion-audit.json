@@ -1,0 +1,28 @@
+{
+  "_source": "deletion-audit-agent code/, read 2026-11-27. Request, evidence: dataset/deletion_requests.csv and evidence_files.csv (main.run, build_engine). Read media: agent/media.py MediaExtractor (one strict tool, step cap; a failure is flagged media_unread, never guessed; runs over every media file before the requests). Load evidence: engine/loaders.py (text evidence parsed by code, media records placed under the manifest's captured_at). Resolve identity: engine/identity.py (exact, case-insensitive, never fuzzy; main.classify calls it before the intent agent). Intent agent: agent/intent.py IntentClassifier (read-only tools plus submit_intent, step cap; a failure or refusal falls back to deterministic_intent). Admissible state: engine/plan.py and rules.r4_observe (evidence captured by audit_at). Apply rules: engine/rules.py and plan.py (treatment, steps, order, evidence ids, status). Validator: engine/validate.py (main.run stops on any hard error). Output row: main.run writes output.csv.",
+  "title": "Deletion Audit's request path, as main.py runs it",
+  "summary": "The model reads the media and decides whether deletion was asked for; code resolves identity, decides state, applies the rules and validates the output. A request that does not ask for deletion goes straight to the validator as not applicable.",
+  "breaks": [4],
+  "nodes": [
+    { "id": "input", "label": "Request, evidence", "kind": "io", "col": 0, "row": 0 },
+    { "id": "media", "label": "Read media", "sub": "screenshots and PDFs", "kind": "model", "col": 0, "row": 1 },
+    { "id": "load", "label": "Load evidence", "sub": "text + media records", "kind": "code", "col": 0, "row": 2 },
+    { "id": "identity", "label": "Resolve identity", "sub": "exact, never fuzzy", "kind": "code", "col": 0, "row": 3 },
+    { "id": "intent", "label": "Intent agent", "sub": "step cap, fallback", "kind": "model", "col": 0, "row": 4 },
+    { "id": "state", "label": "Admissible state", "sub": "evidence by audit_at", "kind": "code", "col": 0, "row": 5 },
+    { "id": "rules", "label": "Apply rules", "sub": "steps, order, status", "kind": "code", "col": 0, "row": 6 },
+    { "id": "validate", "label": "Validator", "sub": "output invariants", "kind": "code", "col": 0, "row": 7 },
+    { "id": "output", "label": "Output row", "kind": "io", "col": 0, "row": 8 }
+  ],
+  "edges": [
+    { "from": "input", "to": "media", "conditional": false },
+    { "from": "media", "to": "load", "label": "records", "conditional": false },
+    { "from": "load", "to": "identity", "conditional": false },
+    { "from": "identity", "to": "intent", "conditional": false },
+    { "from": "intent", "to": "state", "label": "asked", "conditional": true },
+    { "from": "intent", "to": "validate", "label": "not\nasked", "conditional": true, "side": "left" },
+    { "from": "state", "to": "rules", "conditional": false },
+    { "from": "rules", "to": "validate", "conditional": false },
+    { "from": "validate", "to": "output", "conditional": false }
+  ]
+}

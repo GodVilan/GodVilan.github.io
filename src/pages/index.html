@@ -1,6 +1,6 @@
 ---
 title: Srikanth Reddy Nandireddy — Applied AI engineer
-description: Applied AI engineer. I build bounded LLM agents: the model perceives and extracts; deterministic code holds the decisions and the writes.
+description: Applied AI engineer. I build bounded LLM agents: models do the reading and judgment calls; deterministic code sets the routes, refusals, writes and budget.
 ---
 <!doctype html>
 <html lang="en">
@@ -13,8 +13,8 @@ description: Applied AI engineer. I build bounded LLM agents: the model perceive
 
   <section class="wrap hero" aria-labelledby="hero-title">
     <p class="label hero-eyebrow">Applied AI engineer · {{fact:me.location}} · Open to AI Engineer &amp; ML roles</p>
-    <h1 id="hero-title" class="hero-title">The model reads. <span class="accent">The code decides.</span></h1>
-    <p class="lede hero-lede">I build bounded LLM agents. The model perceives and extracts; deterministic code holds the decisions and the writes. Every system ships with its eval set, its cost, and what went wrong.</p>
+    <h1 id="hero-title" class="hero-title">The model reads. <span class="accent">The code sets the bounds.</span></h1>
+    <p class="lede hero-lede">I build bounded LLM agents. Models do the reading and the judgment calls; deterministic code sets what they’re allowed to do: the routes, the refusals, the writes and the budget. Every system ships with its eval set, its cost, and what went wrong.</p>
     <ul class="hero-actions">
       <li class="span-all"><a class="btn btn-primary" href="/work/scholium">Read the Scholium audit <!-- @include arrow --></a></li>
       <li class="span-all"><a class="btn btn-secondary" href="/SRIKANTH_REDDY_NANDIREDDY.pdf">Résumé (PDF)</a></li>
@@ -36,7 +36,7 @@ description: Applied AI engineer. I build bounded LLM agents: the model perceive
             <h3 class="label label-sm">Take 1 · June</h3>
             <p class="slate-rank">{{fact:orch.jun.rank}}<span class="slate-field"> / {{fact:orch.jun.field}}</span></p>
             <p class="slate-top">Top {{fact:orch.jun.top}}</p>
-            <p class="slate-note">Multi-modal evidence review: a VLM reads claim photos; a verifier decides.</p>
+            <p class="slate-note">Multi-modal evidence review: a VLM reads claim photos; code enforces the verdict’s rules.</p>
           </div>
         </li>
         <li class="slate">
@@ -143,10 +143,10 @@ description: Applied AI engineer. I build bounded LLM agents: the model perceive
           <h3>Multi-Modal Evidence Review</h3>
         </div>
         <dl class="split">
-          <div class="split-model"><dt class="label label-xs">Model’s job</dt><dd>Read claim photos, chat and history ({{fact:ev.model}}).</dd></div>
-          <div class="split-code on-ink"><dt class="label label-xs">Code’s job</dt><dd>Schema verifier sets every verdict field.</dd></div>
+          <div class="split-model"><dt class="label label-xs">Model’s job</dt><dd>Read claim photos, chat and history, and set the claim status ({{fact:ev.model}}).</dd></div>
+          <div class="split-code on-ink"><dt class="label label-xs">Code’s job</dt><dd>A verifier checks every field against the schema and the rules between fields, and repairs what breaks them.</dd></div>
         </dl>
-        <p class="card-result">On {{fact:ev.n}} labelled claims, shipped at {{fact:ev.status.ours}} claim-status accuracy against the single-pass baseline’s {{fact:ev.status.base}}, because the baseline over-flags ({{fact:ev.flags.base}}). Under prompt injection, {{fact:ev.inj.held}} verdicts held and {{fact:ev.inj.leaked}} leaked.</p>
+        <p class="card-result">On {{fact:ev.n}} labelled claims, shipped at {{fact:ev.status.ours}} claim-status accuracy against the single-pass baseline’s {{fact:ev.status.base}}, a gap of {{fact:ev.status.gap}}, because the baseline over-flags ({{fact:ev.flags.base}}). Under prompt injection, {{fact:ev.inj.held}} verdicts held and {{fact:ev.inj.leaked}} leaked.</p>
         <p class="card-links">
           <a href="/work/evidence-review">Case study<span class="visually-hidden">: Multi-Modal Evidence Review</span> <!-- @include arrow --></a>
           <a href="https://github.com/GodVilan/HackerRank-Orchestrate-June-2026">Repo<span class="visually-hidden">: Multi-Modal Evidence Review</span></a>
@@ -159,9 +159,9 @@ description: Applied AI engineer. I build bounded LLM agents: the model perceive
         </div>
         <dl class="split">
           <div class="split-model"><dt class="label label-xs">Model’s job</dt><dd>Parse free-text medication logs into structured slots.</dd></div>
-          <div class="split-code on-ink"><dt class="label label-xs">Code’s job</dt><dd>HMAC session, {{fact:mg.ttl}} JWT and a human confirm gate every write.</dd></div>
+          <div class="split-code on-ink"><dt class="label label-xs">Code’s job</dt><dd>Deterministic code holds every write. A dose logged as taken also needs an HMAC-verified session, a single-use {{fact:mg.ttl}} token and a person’s confirmation.</dd></div>
         </dl>
-        <p class="card-result">The LLM has no write path: every write needs an HMAC-verified session, a single-use token that expires in {{fact:mg.ttl}}, and a person’s confirmation.</p>
+        <p class="card-result">The LLM never writes. Skipped and missed doses are written after the policy screen; a dose logged as taken waits for a person to confirm.</p>
         <p class="card-links">
           <a href="/work/medsguard">Case study<span class="visually-hidden">: MedsGuard</span> <!-- @include arrow --></a>
           <a href="https://github.com/GodVilan/medsguard-agent">Repo<span class="visually-hidden">: MedsGuard</span></a>
@@ -188,7 +188,7 @@ description: Applied AI engineer. I build bounded LLM agents: the model perceive
       <div class="row-card-body">
         <p class="label label-xs">For ML engineer roles · Recommendation</p>
         <h3>DARE-Rec: EASE, LightGCN and ALS ensemble on MovieLens-1M</h3>
-        <p>NDCG@10 of {{fact:dr.ndcg}} on {{fact:dr.ratings}} (temporal leave-one-out), reported next to the published EASE<sup>R</sup> baseline of {{fact:dr.ndcg.pub}}, which it does not beat.</p>
+        <p>NDCG@10 of {{fact:dr.ndcg}} on {{fact:dr.ratings}} (random per-user holdout). The published EASE<sup>R</sup> figure of {{fact:dr.ndcg.pub}} (Anelli et al., 2022) used a different evaluation protocol, so the two aren’t directly comparable. On the same split, the ensemble only ties TemporalEASE alone ({{fact:dr.ndcg.tease}}).</p>
       </div>
       <p class="card-links">
         <a href="/work/dare-rec">Case study<span class="visually-hidden">: DARE-Rec</span> <!-- @include arrow --></a>

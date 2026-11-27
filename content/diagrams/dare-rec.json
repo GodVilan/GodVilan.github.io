@@ -1,0 +1,22 @@
+{
+  "_source": "DARE-Rec repo (GitHub name Netflix-Personalized-Recommender), origin/main 0431a3f, read 2026-11-27. Ratings: src/data_processing.load_movielens (ml-1m/ratings.dat). Holdout split: data_processing.split_data_holdout (random per-user holdout, seed fixed; not leave-one-out). Base models: src/models.py TemporalEASE, ImplicitALS and LightGCN (trained by src/trainer.train_lightgcn). Blend scores: models.DAREnsemble.fit (grid search of the three weights on validation NDCG). MMR re-rank: models.MMRReranker (genre-similarity MMR over the top candidates). Evaluate: run_experiment.evaluate_score_matrix and src/metrics.py on the held-out split. The API (api/main.py) serves the blended scores; it does not run MMR.",
+  "title": "DARE-Rec's training and evaluation path, as run_experiment.py runs it",
+  "summary": "The ratings are split, three base models are fitted, their scores are blended, and both the blend and its MMR re-ranking are scored on the held-out ratings.",
+  "breaks": [2],
+  "nodes": [
+    { "id": "ratings", "label": "Ratings", "kind": "io", "col": 0, "row": 0 },
+    { "id": "split", "label": "Holdout split", "sub": "random, per user", "kind": "code", "col": 0, "row": 1 },
+    { "id": "base", "label": "Base models", "sub": "EASE, LightGCN, iALS", "kind": "model", "col": 0, "row": 2 },
+    { "id": "blend", "label": "Blend scores", "sub": "weights by grid search", "kind": "code", "col": 0, "row": 3 },
+    { "id": "mmr", "label": "MMR re-rank", "sub": "genre diversity", "kind": "code", "col": 0, "row": 4 },
+    { "id": "eval", "label": "Evaluate", "sub": "held-out ratings", "kind": "code", "col": 0, "row": 5 }
+  ],
+  "edges": [
+    { "from": "ratings", "to": "split", "conditional": false },
+    { "from": "split", "to": "base", "conditional": false },
+    { "from": "base", "to": "blend", "conditional": false },
+    { "from": "blend", "to": "mmr", "conditional": false },
+    { "from": "mmr", "to": "eval", "label": "re-ranked", "conditional": false },
+    { "from": "blend", "to": "eval", "label": "ensemble\nonly", "conditional": false, "side": "right" }
+  ]
+}

@@ -59,6 +59,7 @@
     "ev.images":         {"value": "29",  "source": "same", "status": "verified", "checked": "2026-11-18"},
     "ev.status.ours":    {"value": "70%", "source": "README results table, claim_status accuracy", "status": "verified", "checked": "2026-11-18"},
     "ev.status.base":    {"value": "75%", "source": "same, single-pass baseline", "status": "verified", "checked": "2026-11-18"},
+    "ev.status.gap":     {"value": "one claim out of 20", "source": "arithmetic on verified facts: 75% vs 70% of n=20 = 15 vs 14 claims", "status": "verified", "checked": "2026-11-27"},
     "ev.flags.base":     {"value": "49% precision at 90% recall", "source": "README risk_flags row, baseline", "status": "verified", "checked": "2026-11-18"},
     "ev.flags.ours":     {"value": "63% precision at 76% recall", "source": "README risk_flags row, shipped config", "status": "verified", "checked": "2026-11-18"},
     "ev.severity":       {"value": "70% vs 25%", "source": "README severity accuracy, shipped vs baseline (+45 pp)", "status": "verified", "checked": "2026-11-18"},
@@ -84,11 +85,11 @@
     "da.seq.exact":      {"value": "17 of 32", "source": "README sequence exact: every miss is a missing step, never mis-ordered", "status": "verified", "checked": "2026-11-18"},
 
     "dr.ratings":        {"value": "1M ratings, 6,040 users, 3,706 items", "source": "Netflix-Personalized-Recommender README (MovieLens-1M)", "status": "verified", "checked": "2026-11-18"},
-    "dr.ndcg":           {"value": "0.3076", "source": "README: DAREnsemble NDCG@10, temporal leave-one-out", "status": "verified", "checked": "2026-11-18"},
+    "dr.ndcg":           {"value": "0.3076", "source": "README table: DAREnsemble NDCG@10 on MovieLens-1M. The README calls the split temporal leave-one-out, but the code uses a random per-user holdout (code read 2026-11-27): describe it as a random per-user holdout", "status": "verified", "checked": "2026-11-27"},
     "dr.ndcg.tease":     {"value": "0.3075", "source": "README: TemporalEASE NDCG@10", "status": "verified", "checked": "2026-11-18"},
     "dr.ndcg.pub":       {"value": "0.336", "source": "README: EASE^R published baseline (Anelli et al. 2022)", "status": "verified", "checked": "2026-11-18"},
     "dr.mmr.ndcg":       {"value": "0.3008", "source": "README: DARE+MMR NDCG@10", "status": "verified", "checked": "2026-11-18"},
-    "dr.mmr.ild":        {"value": "0.613 → 0.688", "source": "README: ILD@10 gain from MMR re-ranking", "status": "verified", "checked": "2026-11-18"},
+    "dr.mmr.ild":        {"value": "0.613 to 0.688", "source": "README: ILD@10 gain from MMR re-ranking", "status": "verified", "checked": "2026-11-18"},
 
     "ar.mer.f1":         {"value": "60.66%", "source": "Multimodal-Emotion-Recognition README: weighted F1, MELD 7-class", "status": "verified", "checked": "2026-11-17"},
     "ar.covid.mae":      {"value": "138.1", "source": "COVID repo README holdout MAE 138.14", "status": "verified", "checked": "2026-11-17"},

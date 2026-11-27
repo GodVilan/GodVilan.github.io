@@ -286,7 +286,7 @@ variable. In the Anthropic Console, revoke that key if nothing else uses it.
 > - JSON-LD `CreativeWork` on each case study.
 > - `assets/img/og-image.png`, 1200×630, made with a small script that renders an HTML card with
 >   the site fonts (headless Chrome if available; otherwise ask me). The card has the name, "The
->   model reads. The code decides.", and the Four Takes ranks. Commit the script, not just the
+>   model reads. The code sets the bounds.", and the Four Takes ranks. Commit the script, not just the
 >   PNG.
 > - `llms.txt`: one paragraph on who I am and what I'm looking for, then a link list to each
 >   case study with a one-line summary each. The same facts as the pages, no extras.
@@ -372,3 +372,13 @@ The site links to these, so a recruiter who clicks through will see them.
    repo-triage doc.
 8. **Profile README (GodVilan/GodVilan):** same headline and Four Takes as the site, no
    retracted numbers, link to the site.
+9. **DARE-Rec README:** the split is a random per-user holdout (`split_data_holdout` in
+   src/data_processing.py), not temporal leave-one-out; say so. Label the A/B section as a
+   simulation whose click rates are hard-coded in run_experiment.py (it tests the bandit, not the
+   recommender). Also fix the hyperparameter table to match the code's defaults.
+10. **Evidence Review README:** the model (the reconciliation call) sets claim status; the
+    verifier checks every field against the schema and the rules between fields and repairs what
+    breaks them. It does not decide the verdict.
+11. **Scholium README:** the Langfuse trace screenshot is not the injection example the README
+    describes; change the description to match the image (a Phase 4 evaluation query, recorded
+    2026-09-22) or replace the image.

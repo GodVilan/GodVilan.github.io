@@ -4,7 +4,7 @@
 //   .diagram-h  left-to-right: the grid rotated (row = position along the flow), wrapped into
 //               lines at the rows listed in `breaks`; CSS shows one of the two
 //
-// Spec: { title, summary?, breaks?: [row, ...],
+// Spec: { title, summary?, breaks?: [row, ...], horizontal?: false (top-down only, every width),
 //         nodes: [{id, label, sub?, kind: model|code|store|io, col, row}],
 //         edges: [{from, to, label?, conditional: bool, side?: left|right, lane?: n, tone?: "refusal"}] }
 // Routing, top-down (left-to-right in brackets):
@@ -108,13 +108,47 @@ function layoutVertical(spec, id) {
   const W = g.left + cols * g.w + (cols - 1) * g.colGap + g.right;
   const H = 2 * g.pad + rows * g.h + (rows - 1) * g.rowGap;
   const loops = new Set(spec.edges.filter((e) => e.from === e.to).map((e) => e.from));
-  const sideY = (n, side) => (side === 'right' && loops.has(n.id) ? n.cy + 12 : n.cy);
+  // Ports: a node side that carries more than one lane line gives each line its own y, 14px apart,
+  // so two lines never share a stub. Lines running up take the upper ports (inner lane first),
+  // lines running down the lower ones (outer lane first): no stub then crosses another line's
+  // lane. A shared line (same side, lane, target and label) is one port at its target.
+  const ports = new Map();
+  const laneEnd = (e, i) => {
+    const a = byId[e.from];
+    const b = byId[e.to];
+    if (a === b || a.col !== b.col || (b.row === a.row + 1 && !e.side)) return null;
+    const side = e.side ?? (b.row < a.row ? 'right' : 'left');
+    const lane = e.lane ?? 1;
+    return { side, lane, src: `e${i}`, dst: e.label ? `bus:${side}:${lane}:${e.to}:${e.label}:${e.tone ?? ''}` : `d${i}` };
+  };
+  const addPort = (n, side, key, dir, lane) => {
+    const k = `${n.id}:${side}`;
+    const list = ports.get(k) ?? [];
+    if (!list.some((p) => p.key === key)) list.push({ key, dir, lane });
+    ports.set(k, list);
+  };
+  spec.edges.forEach((e, i) => {
+    const l = laneEnd(e, i);
+    if (!l) return;
+    const a = byId[e.from];
+    const b = byId[e.to];
+    addPort(a, l.side, l.src, b.row < a.row ? 'up' : 'down', l.lane);
+    addPort(b, l.side, l.dst, a.row < b.row ? 'up' : 'down', l.lane);
+  });
+  const sideY = (n, side, key) => {
+    if (side === 'right' && loops.has(n.id)) return n.cy + 12;
+    const list = ports.get(`${n.id}:${side}`) ?? [];
+    if (list.length < 2) return n.cy;
+    const order = [...list.filter((p) => p.dir === 'up').sort((p, q) => p.lane - q.lane),
+      ...list.filter((p) => p.dir === 'down').sort((p, q) => q.lane - p.lane)];
+    return n.cy + (order.findIndex((p) => p.key === key) - (order.length - 1) / 2) * 14;
+  };
   const paths = [];
   const groups = new Map();
   const labels = [];
   const centred = (lines, x, cy, anchor, color) => ({ lines, x, y: cy - ((lines.length - 1) * g.line) / 2 + 4, anchor, color });
 
-  for (const e of spec.edges) {
+  spec.edges.forEach((e, i) => {
     const a = byId[e.from];
     const b = byId[e.to];
     const lines = e.label ? String(e.label).split('\n') : [];
@@ -128,11 +162,10 @@ function layoutVertical(spec, id) {
       d = `M${a.cx},${a.B} V${b.T}`;
       if (lines.length) labels.push(centred(lines, a.cx + 8, (a.B + b.T) / 2, 'start', tone(e).text));
     } else if (a.col === b.col) {
-      const side = e.side ?? (b.row < a.row ? 'right' : 'left');
-      const lane = e.lane ?? 1;
+      const { side, lane, src, dst } = laneEnd(e, i);
       const lx = side === 'left' ? a.L - g.lane * lane : a.R + g.lane * lane;
-      const y1 = sideY(a, side);
-      const y2 = sideY(b, side);
+      const y1 = sideY(a, side, src);
+      const y2 = sideY(b, side, dst);
       d = `M${side === 'left' ? a.L : a.R},${y1} H${lx} V${y2} H${side === 'left' ? b.L : b.R}`;
       if (lines.length) {
         const k = `${side}:${lane}:${e.to}:${e.label}`;
@@ -149,7 +182,7 @@ function layoutVertical(spec, id) {
       if (lines.length) labels.push(centred(lines, a.cx + 8, (a.B + b.cy) / 2, 'start', tone(e).text));
     }
     paths.push({ e, d });
-  }
+  });
   for (const grp of groups.values()) labels.push(centred(grp.lines, grp.x, (Math.min(...grp.ys) + Math.max(...grp.ys)) / 2, grp.anchor, grp.color));
   return { W, H, g, nodes: spec.nodes.map((n) => byId[n.id]), paths, labels, errors: [] };
 }
@@ -361,7 +394,10 @@ export function renderDiagram(spec, slug) {
   }).filter(Boolean);
   const desc = [flat(spec.summary), ...sentences].filter(Boolean).join(' ');
   const v = layoutVertical(spec);
-  const h = layoutHorizontal(spec);
+  // "horizontal": false draws top-down only, at every width (the page's figure carries
+  // .diagram-figure-v); for a graph whose side lines the left-to-right layout cannot separate.
+  const hOn = spec.horizontal !== false;
+  const h = hOn ? layoutHorizontal(spec) : { errors: [], paths: [] };
   const names = new Set(spec.edges.map((e) => `${e.from} -> ${e.to}`));
   const allowed = new Set();
   const geo = [...h.errors];
@@ -374,5 +410,5 @@ export function renderDiagram(spec, slug) {
   geo.push(...geometryErrors(h, 'h', allowed, used), ...geometryErrors(v, 'v', allowed, used));
   for (const key of allowed) if (!used.has(key)) geo.push(`allowCrossings lists ${key}, but those edges no longer cross; remove the entry`);
   if (geo.length) return { svg: '', errors: geo };
-  return { svg: `${svgFor(h, spec, slug, 'h', desc)}\n${svgFor(v, spec, slug, 'v', desc)}`, errors: [] };
+  return { svg: hOn ? `${svgFor(h, spec, slug, 'h', desc)}\n${svgFor(v, spec, slug, 'v', desc)}` : svgFor(v, spec, slug, 'v', desc), errors: [] };
 }

@@ -89,6 +89,73 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 
 ## 6. Status — update at the end of every phase
 
+**Phase 4 (four case studies): complete 2026-11-27, awaiting Srikanth's review and commit.**
+`npm run build && npm run check` pass (0 errors, 0 warnings, 89 facts used, all verified).
+- `/work/evidence-review`, `/work/medsguard`, `/work/deletion-audit` and `/work/dare-rec` follow the
+  Scholium template: band → FRONT (lede, diagram, checkpoint line, step list, three decisions) →
+  BACK (tables, failures, ceiling aside) → Check my work → next. They have no media section
+  (no screenshots in those repos) and no "What I'd do differently" (needs approved bullets).
+  Each request path was checked against the repo's code, not its README. The diagram sources
+  are listed in each `content/diagrams/<slug>.json` `_source`.
+- The renderer gained two things: per-node **ports** in the top-down layout (several lane lines on
+  one node side get separate y's, ordered so that stubs never cross), and `"horizontal": false`
+  (top-down only at every width; the figure carries `.diagram-figure-v`). Scholium's SVG is
+  byte-identical. No new crossings, so no `allowCrossings` entries.
+- MedsGuard is top-down only. Its policy screen has three side lines.
+- **Review fixes (Srikanth, 2026-11-27), applied:**
+  - **Headline:** now "The model reads. *The code sets the bounds.*" with the new hero lede. The
+    homepage meta description and PLAN Phase 6 (OG card text) match. PLAN Phase 2's pasted prompt
+    keeps the old line as history.
+  - **Evidence Review:** slate and card say the model sets claim status and the verifier checks and
+    repairs fields (it does coerce and override; "repairs" kept). The card and the case-study lede
+    state the gap via `ev.status.gap`.
+  - **MedsGuard:** card and page summary say the LLM never writes; skipped and missed doses are
+    written after the policy screen; a taken dose waits for a person.
+  - **DARE-Rec:** the homepage row says "random per-user holdout". The simulated A/B stays off
+    the site.
+  - **PLAN Phase 9:** gained README fixes 9–11 (DARE-Rec split and A/B label, Evidence Review
+    verifier role, Scholium screenshot description).
+  - No "code decides" is left in dist/.
+- **Final review fixes (Srikanth, 2026-11-27), applied:**
+  - **DARE-Rec, no head-to-head:** the homepage row and the case study now say the published
+    EASE^R figure (`dr.ndcg.pub`, Anelli et al. 2022) used a different evaluation protocol, so it
+    is not directly comparable. It is out of the scorecard table and appears in a note. The repo
+    never ran standard EASE^R on its own split. The same-split comparison it does have is the
+    ensemble against TemporalEASE alone (`dr.ndcg.tease`), a tie, and that is what the pages
+    report. No new fact. The holdout decision and the failures list were reworded to match.
+  - **Hero h1:** `text-wrap: balance`. The accent half already starts its own line.
+    - 1440: "The model reads. / The code sets / the bounds."
+    - 1280 and 1024: two lines.
+    - No lone last word on desktop. Phones may still end on one word.
+  - **Phone header (<600px), two rows on every page:**
+    - home: brand, then the links on one row; the Résumé button becomes an accent text link
+      showing "Résumé", with " PDF" kept in the accessible name (`.nav-cta-ext`);
+    - case studies: the breadcrumb stays on one line and the page name truncates with an
+      ellipsis (it is the h1 below); All work and Résumé form the second row;
+    - checked at 320/375/599 with every target 44px; desktop is unchanged (one row).
+- **Before launch:** the Writing section's "new post, draft" card must be removed or replaced
+  with a real post.
+- Findings that contradicted existing copy (now fixed on the site; the READMEs are Phase 9):
+  - MedsGuard: only a dose logged as **taken** gets the token and the confirm step. Skipped and
+    missed doses are written after the policy screen. The homepage card says every write needs both.
+  - DARE-Rec: the code uses a **random per-user holdout**, not temporal leave-one-out. The homepage
+    row and `dr.ndcg`'s source say leave-one-out. The README's A/B numbers come from a simulation
+    with hard-coded click rates. The README's hyperparameters don't match the code.
+  - Evidence Review: the verifier enforces invariants; **the model sets claim_status**. The
+    homepage card says the verifier sets every verdict field.
+- Typed without a fact: the months in "Shipped" (from READMEs and git logs) and file and test names.
+- Verified in the browser, all four pages at 320/375/768/1024/1440:
+  - no page or box overflow (long commands scroll inside their `<pre>`);
+  - no diagram label touches a node, another label or an edge, and none leaves the viewBox;
+  - node labels: 14.3–18px at 1440 (h), 15.5px at 1024 and 768, 12.4px at 375, 10.3px at 320
+    (the 14px rule is for h only);
+  - links ≥44px (except the inline leaderboard link in Evidence Review's lede);
+  - headings h1→h2→h3→h4;
+  - every text node ≥4.5:1 contrast;
+  - Tab focus shows the 3px ink outline.
+- Known: the `→` in `dr.mmr.ild` falls outside the latin font subset, so it renders in a fallback
+  font.
+
 **Phase 3b (architecture diagrams) — built and revised, 2026-11-27; awaiting Srikanth's commit.**
 `npm run build && npm run check` pass (0 errors, 0 warnings).
 - `scripts/diagram.mjs` (zero deps, called by build.mjs) renders `content/diagrams/<slug>.json`
@@ -219,7 +286,7 @@ mention (it doesn't exist until Phase 6).
 | 2 Homepage | built 2026-11-26, review fixes applied; work authorization removed from the hero by Srikanth's choice; me.gla/me.gla.labs confirmed; committed f002df0 |
 | 3 Case-study template + Scholium | committed 5a642fd |
 | 3b Architecture diagrams | revised 2026-11-27 (two orientations, refusal tone, step list), check passes, awaiting commit |
-| 4 Other four case studies | not started |
+| 4 Other four case studies | complete 2026-11-27, check passes, verified in browser, awaiting commit |
 | 5 Remove the old site | not started |
 | 6 SEO, meta, OG image, llms.txt | not started |
 | 7 QA + launch checklist | not started |

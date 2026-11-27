@@ -1,0 +1,34 @@
+{
+  "_source": "medsguard-agent, read 2026-11-27. Statement: app.py POST /api/log (LogRequest). Parse: .agents/skills/medication_tracker/scripts/process_log.py ParseInputNode, the Gemini call (falls back to a regex parser when the call fails). Check and slot: the same node's re-validation (medication must be on the schedule, status one of three) and ResolveScheduleNode. Referee: policy_server.semantic_gate_referee (fails closed to a withheld message). Question: app.py returns status 'clarification'. Policy screen: policy_server.intercept_request (policies.yaml role allow-list, SKILL.md tool allow-list, PII redaction). Sign token: app.py sign_payload (aud 'confirmation', exp, jti, the cleansed arguments), only when status is 'taken'. Person confirms: a second POST carrying confirmation_token. Verify token: app.py confirmation branch (verify_token, subject match, action whitelist, jti insert into used_tokens, intercept_request again). SQLite write: mcp_server.handle_tools_call log_medication_intake (BEGIN IMMEDIATE, duplicate check, HMAC integrity hash). Response: app.py return value or HTTPException. Top-down only: Policy screen has three side lines, which the left-to-right layout cannot separate.",
+  "title": "MedsGuard's write path, as app.py routes it",
+  "summary": "A statement is parsed by the model and checked by code; a question goes back through the referee. A dose logged as taken needs a signed token and a second, confirming request before the write; skipped and missed doses are written after the policy screen. Every check refuses on failure.",
+  "horizontal": false,
+  "nodes": [
+    { "id": "statement", "label": "Statement", "kind": "io", "col": 0, "row": 0 },
+    { "id": "parse", "label": "Parse", "sub": "Gemini; regex fallback", "kind": "model", "col": 0, "row": 1 },
+    { "id": "check", "label": "Check and slot", "sub": "on schedule, or ask", "kind": "code", "col": 0, "row": 2 },
+    { "id": "referee", "label": "Referee", "sub": "screens the question", "kind": "model", "col": 0, "row": 3 },
+    { "id": "question", "label": "Question", "kind": "io", "col": 0, "row": 4 },
+    { "id": "policy", "label": "Policy screen", "sub": "role, skill, PII", "kind": "code", "col": 0, "row": 5 },
+    { "id": "sign", "label": "Sign token", "sub": "signed args, one use", "kind": "code", "col": 0, "row": 6 },
+    { "id": "confirm", "label": "Person confirms", "kind": "io", "col": 0, "row": 7 },
+    { "id": "verify", "label": "Verify token", "sub": "TTL, subject, policy", "kind": "code", "col": 0, "row": 8 },
+    { "id": "write", "label": "SQLite write", "sub": "dedup, HMAC hash", "kind": "code", "col": 0, "row": 9 },
+    { "id": "response", "label": "Response", "kind": "io", "col": 0, "row": 10 }
+  ],
+  "edges": [
+    { "from": "statement", "to": "parse", "conditional": false },
+    { "from": "parse", "to": "check", "conditional": false },
+    { "from": "check", "to": "referee", "label": "ask", "conditional": true },
+    { "from": "referee", "to": "question", "conditional": false },
+    { "from": "check", "to": "policy", "label": "ok", "conditional": true, "side": "left", "lane": 2 },
+    { "from": "policy", "to": "sign", "label": "taken", "conditional": true },
+    { "from": "policy", "to": "write", "label": "skipped /\nmissed", "conditional": true, "side": "right" },
+    { "from": "policy", "to": "response", "label": "refused", "conditional": true, "side": "left", "tone": "refusal" },
+    { "from": "sign", "to": "confirm", "conditional": false },
+    { "from": "confirm", "to": "verify", "conditional": false },
+    { "from": "verify", "to": "write", "label": "valid", "conditional": true },
+    { "from": "verify", "to": "response", "label": "refused", "conditional": true, "side": "left", "tone": "refusal" },
+    { "from": "write", "to": "response", "conditional": false }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "_source": "HackerRank-Orchestrate-June-2026 code/, read 2026-11-27. Claim: data_layer.load_claims (one claims.csv row: photos, chat, user). Normalize images: data_layer.normalize_image (re-encodes to PNG; EXIF text extracted and kept out of every prompt). Read each photo: perception.PerceptionEngine.analyze_image (one model call per image, told the object type, never the claim; cached by content hash). Decide the claim: reconcile.ReconciliationEngine.reconcile (one text-only model call per claim; sets claim_status and the other fields). Verifier: verifier.verify (enum checks and invariants; derives evidence_standard_met, user_history_risk and manual_review_required). Verdict row: main._append_row. The Opus escalation path in main.py is not drawn: the shipped run used --no-escalation.",
+  "title": "Evidence Review's request path, as main.py runs it",
+  "summary": "A claim's photos go through normalization and per-photo perception; its chat, history and evidence rules go straight to the claim decision. Every field then passes the verifier before the row is written.",
+  "breaks": [4],
+  "nodes": [
+    { "id": "claim", "label": "Claim", "kind": "io", "col": 0, "row": 0 },
+    { "id": "normalize", "label": "Normalize images", "sub": "PNG; EXIF set aside", "kind": "code", "col": 0, "row": 1 },
+    { "id": "perceive", "label": "Read each photo", "sub": "told the object only", "kind": "model", "col": 0, "row": 2 },
+    { "id": "reconcile", "label": "Decide the claim", "sub": "text only, no photos", "kind": "model", "col": 0, "row": 3 },
+    { "id": "verify", "label": "Verifier", "sub": "enums and invariants", "kind": "code", "col": 0, "row": 4 },
+    { "id": "verdict", "label": "Verdict row", "kind": "io", "col": 0, "row": 5 }
+  ],
+  "edges": [
+    { "from": "claim", "to": "normalize", "label": "photos", "conditional": false },
+    { "from": "normalize", "to": "perceive", "conditional": false },
+    { "from": "perceive", "to": "reconcile", "label": "findings", "conditional": false },
+    { "from": "claim", "to": "reconcile", "label": "chat,\nhistory,\nrules", "conditional": false, "side": "right" },
+    { "from": "reconcile", "to": "verify", "label": "fields", "conditional": false },
+    { "from": "verify", "to": "verdict", "conditional": false }
+  ]
+}
