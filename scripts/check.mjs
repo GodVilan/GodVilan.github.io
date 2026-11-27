@@ -151,6 +151,23 @@ for (const rel of htmlFiles) {
       re.lastIndex = 0;
     }
   }
+  // Diagrams (scripts/diagram.mjs): role="img", a non-empty <title> and <desc>, and every node
+  // label also present in the page's own text, so the diagram never carries information alone.
+  const diagrams = [...html.matchAll(/<svg\b[^>]*\bdata-diagram="([^"]+)"[^>]*>([\s\S]*?)<\/svg>/gi)];
+  if (diagrams.length) {
+    const norm = (s) => s.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim().toLowerCase();
+    const pageText = norm(proseOf(html.replace(/<svg\b[\s\S]*?<\/svg>/gi, ' ')));
+    for (const [tag, slug, body] of diagrams) {
+      if (!/\srole="img"/.test(tag)) err(rel, `diagram "${slug}" needs role="img"`);
+      for (const el of ['title', 'desc']) {
+        const m = body.match(new RegExp(`<${el}\\b[^>]*>([\\s\\S]*?)</${el}>`, 'i'));
+        if (!m || !m[1].trim()) err(rel, `diagram "${slug}" has no <${el}>`);
+      }
+      for (const [, label] of body.matchAll(/\sdata-label="([^"]*)"/g)) {
+        if (!pageText.includes(norm(label))) err(rel, `diagram "${slug}": node label "${norm(label)}" is not in the page text`);
+      }
+    }
+  }
   // The latin font subset has no arrows: links and buttons use the SVG in src/partials/arrow.html.
   for (const m of html.matchAll(/<(a|button)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
     if (/[←→]|&(larr|rarr);/.test(m[2])) err(rel, `text arrow inside <${m[1]}> at line ${lineOf(html, m.index)}; use <!-- @include arrow -->`);

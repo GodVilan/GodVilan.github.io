@@ -1,0 +1,36 @@
+{
+  "_source": "langgraph-research-agent docs/img/graph.mmd (exported from the compiled LangGraph), edge labels from README 'Graph'. validate_input is drawn as two boxes, as on the page: deterministic checks, then the scope classifier, which a keyword hit skips (src/agent/nodes/validate_input.py). 'breaks' wraps the left-to-right layout after Plan sub-questions.",
+  "title": "Scholium's request path, as the compiled LangGraph routes it",
+  "summary": "A question enters first; every route leaves through Finalize, which returns the response. The two refusal routes fail closed.",
+  "breaks": [4],
+  "allowCrossings": [
+    { "edges": ["plan -> retrieve", "checks -> finalize"], "why": "Left-to-right only: the wrap from Plan (end of row 1) to Retrieve (start of row 2) and the refused route from Input checks and Scope classifier to Finalize interleave across the channel, so one crossing is unavoidable. Accepted by Srikanth 2026-11-27; the two drops are 60px apart." },
+    { "edges": ["plan -> retrieve", "scope -> finalize"], "why": "Same crossing: both refusal edges share one line there." }
+  ],
+  "nodes": [
+    { "id": "question", "label": "Question", "kind": "io", "col": 0, "row": 0 },
+    { "id": "checks", "label": "Input checks", "sub": "deterministic rules", "kind": "code", "col": 0, "row": 1 },
+    { "id": "scope", "label": "Scope classifier", "sub": "sampling pinned", "kind": "model", "col": 0, "row": 2 },
+    { "id": "plan", "label": "Plan sub-questions", "sub": "bounded by counters", "kind": "model", "col": 0, "row": 3 },
+    { "id": "retrieve", "label": "Retrieve", "sub": "FAISS, BM25 fallback", "kind": "code", "col": 0, "row": 4 },
+    { "id": "generate", "label": "Answer or refuse", "sub": "cites retrieved chunks", "kind": "model", "col": 0, "row": 5 },
+    { "id": "critique", "label": "Critique", "sub": "error is never a pass", "kind": "model", "col": 0, "row": 6 },
+    { "id": "finalize", "label": "Finalize", "sub": "one exit, one shape", "kind": "code", "col": 0, "row": 7 },
+    { "id": "response", "label": "Response", "kind": "io", "col": 0, "row": 8 }
+  ],
+  "edges": [
+    { "from": "question", "to": "checks", "conditional": false },
+    { "from": "checks", "to": "scope", "label": "no keyword hit", "conditional": true },
+    { "from": "checks", "to": "plan", "label": "keyword hit", "conditional": true, "side": "right" },
+    { "from": "checks", "to": "finalize", "label": "refused", "conditional": true, "side": "left", "tone": "refusal" },
+    { "from": "scope", "to": "plan", "label": "ok", "conditional": true },
+    { "from": "scope", "to": "finalize", "label": "refused", "conditional": true, "side": "left", "tone": "refusal" },
+    { "from": "plan", "to": "retrieve", "conditional": false },
+    { "from": "retrieve", "to": "retrieve", "label": "sub-questions\nremain", "conditional": true },
+    { "from": "retrieve", "to": "generate", "label": "plan exhausted", "conditional": true },
+    { "from": "generate", "to": "critique", "conditional": false },
+    { "from": "critique", "to": "retrieve", "label": "retry,\nbudget ok", "conditional": true, "side": "right" },
+    { "from": "critique", "to": "finalize", "label": "pass / error /\nexhausted", "conditional": true },
+    { "from": "finalize", "to": "response", "conditional": false }
+  ]
+}

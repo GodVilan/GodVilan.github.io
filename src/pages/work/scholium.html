@@ -50,17 +50,32 @@ next_name: Multi-Modal Evidence Review
     <p class="case-lede">v2.1 reported MRR@5 = {{fact:sch.v21.retracted}} on {{fact:sch.v21.qa}} QA pairs; the benchmark could not be regenerated, so I retracted it. The rebuild keeps v2.1’s corpus and retriever and replaces the orchestration around them: a bounded LangGraph flow, guards that fail closed, a checkpoint after every step, and a trace for every query.</p>
 
     <h3 class="case-sub">The request path</h3>
-    <ol class="flow">
-      <li class="flow-step flow-in"><span class="label label-xs">In</span><span class="flow-name">Question</span></li>
-      <li class="flow-step flow-code"><span class="label label-xs">Code</span><span class="flow-name">Input checks</span><span class="flow-note">Length, hidden characters, injection rules; refuses on a hit</span></li>
-      <li class="flow-step flow-model"><span class="label label-xs">Model</span><span class="flow-name">Scope classifier</span><span class="flow-note">Sampling pinned; an error refuses, never passes</span></li>
-      <li class="flow-step flow-model"><span class="label label-xs">Model</span><span class="flow-name">Plan sub-questions</span><span class="flow-note">A LangGraph node with counted bounds</span></li>
-      <li class="flow-step flow-code"><span class="label label-xs">Code</span><span class="flow-name">Retrieve</span><span class="flow-note">FAISS (BGE-large), BM25 fallback; frozen</span></li>
-      <li class="flow-step flow-model"><span class="label label-xs">Model</span><span class="flow-name">Answer or refuse</span><span class="flow-note">With citations to retrieved chunks</span></li>
-      <li class="flow-step flow-model"><span class="label label-xs">Model</span><span class="flow-name">Critique</span><span class="flow-note">Can send it back to Retrieve while the budget allows; an error is never a pass</span></li>
-      <li class="flow-step flow-code"><span class="label label-xs">Code</span><span class="flow-name">Finalize</span><span class="flow-note">One exit and one response shape for answers, refusals and truncations</span></li>
-    </ol>
+    <figure class="diagram-figure">
+      <div class="diagram-frame"><!-- @diagram scholium --></div>
+      <figcaption>
+        <p class="caption">Drawn from the graph LangGraph exports (docs/img/graph.mmd). Dashed edges are conditional routes.</p>
+        <ul class="diagram-key" aria-label="Key">
+          <li><span class="key-swatch key-model" aria-hidden="true"></span>Model: the LLM decides</li>
+          <li><span class="key-swatch key-code" aria-hidden="true"></span>Code: deterministic</li>
+          <li><span class="key-swatch key-io" aria-hidden="true"></span>In and out</li>
+          <li><span class="key-line" aria-hidden="true"></span>Conditional route</li>
+          <li class="key-refusal"><span class="key-line key-line-refusal" aria-hidden="true"></span>Refusal route: fails closed</li>
+        </ul>
+      </figcaption>
+    </figure>
     <p class="label label-xs flow-foot">Every step checkpointed (SqliteSaver) and traced (Langfuse). Budget ceilings are checked on every routing edge.</p>
+
+    <h4 class="steps-title">What each step does</h4>
+    <ol class="steps">
+      <li><span class="label label-xs">In</span><span class="step-name">Question</span><span class="step-note"></span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Input checks</span><span class="step-note">Length, hidden characters, injection rules; refuses on a hit</span></li>
+      <li><span class="label label-xs">Model</span><span class="step-name">Scope classifier</span><span class="step-note">Skipped on an in-scope keyword hit; sampling pinned; an error refuses, never passes</span></li>
+      <li><span class="label label-xs">Model</span><span class="step-name">Plan sub-questions</span><span class="step-note">A LangGraph node with counted bounds</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Retrieve</span><span class="step-note">FAISS (BGE-large), BM25 fallback; frozen</span></li>
+      <li><span class="label label-xs">Model</span><span class="step-name">Answer or refuse</span><span class="step-note">With citations to retrieved chunks</span></li>
+      <li><span class="label label-xs">Model</span><span class="step-name">Critique</span><span class="step-note">Can send it back to Retrieve while the budget allows; an error is never a pass</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Finalize</span><span class="step-note">One exit and one response shape for answers, refusals and truncations</span></li>
+    </ol>
 
     <h3 class="case-sub">Three decisions, and what they replaced</h3>
     <ul class="decisions">

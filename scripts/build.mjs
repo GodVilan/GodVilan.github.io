@@ -8,12 +8,14 @@
 // `title` and `description` are required. Values are available as {{page.key}}; the build
 // also sets {{page.url}} and {{page.canonical}}. `sitemap: no` keeps a page out of sitemap.xml.
 // {{site.origin}} and {{site.year}} are global. Unknown ids of any kind fail the build.
+// <!-- @diagram slug --> renders content/diagrams/<slug>.json as inline SVG (scripts/diagram.mjs).
 //
 // Besides dist/, the build writes .build/manifest.json (pages -> facts used) for check.mjs.
 
 import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { renderDiagram } from './diagram.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -93,6 +95,15 @@ for (const file of walk(PAGES).filter(notJunk).sort()) {
   const used = new Set();
 
   let html = includes(body, rel);
+  html = html.replace(/<!--\s*@diagram\s+([A-Za-z0-9_-]+)\s*-->/g, (_, slug) => {
+    const src = join(ROOT, 'content', 'diagrams', `${slug}.json`);
+    if (!existsSync(src)) { errors.push(`${rel}: unknown diagram "${slug}" (no content/diagrams/${slug}.json)`); return ''; }
+    let spec;
+    try { spec = JSON.parse(readFileSync(src, 'utf8')); } catch (e) { errors.push(`content/diagrams/${slug}.json: ${e.message}`); return ''; }
+    const { svg, errors: bad } = renderDiagram(spec, slug);
+    errors.push(...bad.map((m) => `content/diagrams/${slug}.json: ${m}`));
+    return svg;
+  });
   html = html.replace(/\{\{\s*(page|site)\.([A-Za-z0-9_-]+)\s*\}\}/g, (all, scope, key) => {
     const v = (scope === 'page' ? page : site)[key];
     if (v === undefined) { errors.push(`${rel}: unknown ${scope} variable "${key}" in ${all}`); return all; }

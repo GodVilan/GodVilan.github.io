@@ -89,7 +89,55 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 
 ## 6. Status — update at the end of every phase
 
-**Phase 3 — built, 2026-11-26; awaiting Srikanth's review.** `npm run build && npm run check`
+**Phase 3b (architecture diagrams) — built and revised, 2026-11-27; awaiting Srikanth's commit.**
+`npm run build && npm run check` pass (0 errors, 0 warnings).
+- `scripts/diagram.mjs` (zero deps, called by build.mjs) renders `content/diagrams/<slug>.json`
+  wherever a page has `<!-- @diagram slug -->`, as **two SVGs from one spec**: `.diagram-h`
+  (left-to-right) shown at ≥1200px, `.diagram-v` (top-down) below; the hidden one is
+  `display:none`. The switch is 1200px, not 900px, by Srikanth's choice (2026-11-27): two rows
+  of the Scholium graph need the full 1136px column to keep node labels ≥14px.
+- Top-down: explicit col/row grid; straight to the next row; self-loop on the right; other
+  same-column edges in side lanes (`side`, `lane`; back edges right, forward skips left; edges
+  sharing side + lane + target share one line and label). Left-to-right: the same grid rotated
+  (right lanes → top, left lanes → bottom, self-loop on top), wrapped into lines at the rows in
+  the spec's `breaks`; a last-to-first edge between lines is a carriage return down the left
+  margin, other cross-line edges use tracks in the channel between lines. The build fails if a
+  horizontal line would put node labels under 14px in the 1136px column, or if an edge skips a line.
+- `"tone": "refusal"` draws an edge in `--accent` with its label in `--accent-text` (4.59:1 line,
+  5.5:1 label on paper). Presentation attributes only, no `<style>`, no animation; `role="img"`,
+  `<title>`, and a `<desc>` generated from the edges so every branch is named.
+- check.mjs fails any diagram SVG (both orientations) with no `role="img"`, `<title>` or `<desc>`,
+  or with a node label missing from the page's own text (negative-tested on the h SVG alone).
+- **Edge readability checks** (diagram.mjs, both orientations; the build fails on any of them):
+  - spacing: vertical segments of two different edges must be ≥24px apart over any overlapping span;
+  - crossings: a vertical and a horizontal of two different edges may cross only where one of them
+    has its arrowhead within 12px of the crossing;
+  - edges drawn as one shared line (same target, label and tone) count as one line;
+  - a crossing the layout cannot avoid is accepted only by name in the spec's `allowCrossings`:
+    `[{ "edges": ["from -> to", "from -> to"], "why": "..." }]`. Both edge names must exist and
+    `why` is required; an entry whose edges no longer cross fails the build (no stale exceptions).
+  - **Rule for every future diagram: each crossing is justified by name in `allowCrossings`, with
+    the reason it cannot be routed away. Never add an entry to make the build pass without one.**
+  - Routing that follows from these: in left-to-right, a carriage-return edge leaves its node from
+    the bottom-left third and channel edges enter at the top-right third; top-lane edges into a
+    node with a self-loop enter 24px right of centre.
+  - Scholium has one accepted crossing (left-to-right only): the Plan → Retrieve wrap edge crosses
+    the shared refused route (Input checks / Scope classifier → Finalize), listed as two
+    `allowCrossings` entries because both refusal edges share that line. Accepted by Srikanth
+    2026-11-27; the two drops are 60 units (53.6px at 1440) apart. Negative-tested: no
+    allowance, a stale entry, and verticals 0px / 6px apart all fail the build.
+- **Case-study template, request path:** diagram figure (caption + HTML key incl. "Refusal route:
+  fails closed") → the checkpoint line → h4 "What each step does" → `ol.steps` rows (kind
+  label, step name, one-line note). No cards, no arrows; the old `.flow` CSS is removed.
+- Scholium: `content/diagrams/scholium.json` draws every edge of `graph.mmd`, keeps the
+  Input checks (CODE) / Scope classifier (MODEL) split, adds the keyword fast path (Input checks
+  → Plan; from validate_input.py), marks both refusals as `tone: refusal`, wraps after Plan
+  (`breaks: [4]`). Node subtitles shortened to fit 13px. Terminals are Question and Response.
+- Verified in the browser: 1440 (h, 1136px wide, node labels 14.3px), 1024 and 768 (v, 420px,
+  15.5px), 375 (v, 335px, 12.4px; the 14px rule is for h only). At every width: no page overflow,
+  and no edge label overlaps a node, another label or an edge, or leaves the viewBox.
+
+**Phase 3 — committed (5a642fd).** `npm run build && npm run check`
 pass: 0 errors, 0 warnings, 73 facts used (all verified). `/work/scholium` follows Case.dc.html
 and is the case-study template:
 - Partials: `case-header` (breadcrumb + All work + Résumé, replaces the main nav),
@@ -97,8 +145,8 @@ and is the case-study template:
   `kicker`, `summary`, `role`, `shipped`, `stack`, `demo`, `next_url`, `next_name` (values may
   contain `{{fact:id}}`).
 - Page body, in order: screenshots (a comment marks the Phase 8 video `<figure>` slot) →
-  FRONT (audit sentence, request path as `ol.flow` with `flow-code`/`flow-model`/`flow-in` steps
-  and CSS chevrons, three decisions with "Replaced") → BACK (boxed table, notes, failures,
+  FRONT (audit sentence, request path — since Phase 3b: diagram → checkpoint line → step list —
+  three decisions with "Replaced") → BACK (boxed table, notes, failures,
   `.ceiling` aside) → Check my work → What I'd do differently → `case-next`.
 - check.mjs now enforces the retracted rule: the value of `sch.v21.retracted` may appear at most
   once per page in prose, and never in `<head>` or a `<table>` (negative-tested).
@@ -169,7 +217,8 @@ mention (it doesn't exist until Phase 6).
 | 0 Pre-flight (Srikanth) | done (branch, screenshots, commit b5d33c0); `me.workauth`, `mg.redteam.*` still todo; Vercel preview setting not verified |
 | 1 Scaffold, build, tokens, fonts | complete 2026-11-26 (commit 0051f00) |
 | 2 Homepage | built 2026-11-26, review fixes applied; work authorization removed from the hero by Srikanth's choice; me.gla/me.gla.labs confirmed; committed f002df0 |
-| 3 Case-study template + Scholium | built 2026-11-26, check passes, awaiting review |
+| 3 Case-study template + Scholium | committed 5a642fd |
+| 3b Architecture diagrams | revised 2026-11-27 (two orientations, refusal tone, step list), check passes, awaiting commit |
 | 4 Other four case studies | not started |
 | 5 Remove the old site | not started |
 | 6 SEO, meta, OG image, llms.txt | not started |
