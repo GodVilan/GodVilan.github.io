@@ -89,6 +89,37 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 
 ## 6. Status — update at the end of every phase
 
+**Phase 5 (remove the old site): complete 2026-11-27, awaiting Srikanth's commit.**
+`rm -rf dist .build && npm run build && npm run check` pass (0 errors, 0 warnings, 90 facts, all
+verified). Deleted from the working tree (not staged; `git status` shows 20 deletions):
+- `index.html`, `main.js`, `styles.css` (old one-page site);
+- `api/ask.js`, `api/medium.js`, `api/README.md`;
+- `knowledge-base/`: `faq.md`, `journey.md`, `resume.md`, `status.md`, and `projects/`
+  (`arxiv-agent`, `covid-forecasting`, `evidence-review`, `fraud-detection`, `medsguard`,
+  `multimodal-emotion`, `talentfabric` `.md`);
+- `.env.example`, `og-image.png` (root);
+- `sitemap.xml` (root): an old-site leftover, not on the list. Hand-written for the
+  one-page site, never copied by the build (which generates `dist/sitemap.xml`);
+- `node_modules/` (untracked; `@anthropic-ai/sdk` and its dependencies, 1,291 files).
+  `package-lock.json` was already gone (Phase 1).
+
+Kept: `images/` favicons (the build copies them), `SRIKANTH_REDDY_NANDIREDDY.pdf` at its path,
+`robots.txt`.
+- **Leftover grep** ("ask", "Sri", "knowledge-base", "medium.js", "ANTHROPIC", the old hero "I build
+  AI agents that reason, retrieve, and run in production"): nothing left in src/, content/,
+  scripts/, assets/ or config. The remaining hits are PLAN.md and CLAUDE.md describing this phase
+  or the rules, plus ordinary English "ask" in page copy, the MedsGuard diagram and VIDEO.md.
+  `.env.local` (gitignored) holds only a Vercel OIDC token, no Anthropic key.
+- **dist/ after a clean build:**
+  - 7 pages and `assets/css/site.css`;
+  - fonts (instrument-sans 5, jetbrains-mono 4, league-gothic 2 files) and `assets/img/scholium/`
+    (3 screenshots);
+  - 7 favicons, the résumé PDF, `robots.txt` and the generated `sitemap.xml`; about 2 MB in all.
+- **Still Srikanth's (PLAN Phase 7):** delete `ANTHROPIC_API_KEY` in Vercel and revoke the key if
+  nothing else uses it. Not verified: the Vercel preview after these deletions.
+- `.gitignore` still lists the Phase 0 experiment paths (`files/`, `files 2/`, `files.zip`,
+  `portfolio-fixes.patch`); harmless, left as is.
+
 **Phase 4 (four case studies): complete 2026-11-27, awaiting Srikanth's review and commit.**
 `npm run build && npm run check` pass (0 errors, 0 warnings, 89 facts used, all verified).
 - `/work/evidence-review`, `/work/medsguard`, `/work/deletion-audit` and `/work/dare-rec` follow the
@@ -328,7 +359,7 @@ mention (it doesn't exist until Phase 6).
 | 3 Case-study template + Scholium | committed 5a642fd |
 | 3b Architecture diagrams | revised 2026-11-27 (two orientations, refusal tone, step list), check passes, awaiting commit |
 | 4 Other four case studies | complete 2026-11-27, check passes, verified in browser, awaiting commit |
-| 5 Remove the old site | not started |
+| 5 Remove the old site | complete 2026-11-27, awaiting commit |
 | 6 SEO, meta, OG image, llms.txt | not started |
 | 7 QA + launch checklist | not started |
 | 8 Video (after the recording) | not started |
