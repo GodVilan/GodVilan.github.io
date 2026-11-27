@@ -89,12 +89,33 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 
 ## 6. Status — update at the end of every phase
 
-**Phase 0 — not started.** Nothing built. Plan, facts and design references written 2026-11-18.
+**Phase 1 — complete, 2026-11-26; awaiting Srikanth's review.** `npm run build && npm run check`
+pass (0 errors, 4 warnings: `/#work`, `/#takes`, `/#writing`, `/#about` have no target ids until
+Phase 2). Three stub pages render through the pipeline; fonts load only from `/assets/fonts`
+(checked in the browser: no external requests, CSP header applied, no overflow at 320px, focus
+ring visible on paper and ink). Not verified: a Vercel deploy of this config.
+
+How the pipeline works (details in the header comments of `scripts/*.mjs`):
+- Pages start with front matter (`title:`, `description:` required; `sitemap: no` optional).
+  Pages and partials can use `{{page.title|description|canonical|url}}`, `{{site.origin|year}}`
+  and `{{fact:id}}`. An unknown id of any kind fails the build. Values are HTML-escaped.
+- The build writes `.build/manifest.json` (page → facts used, gitignored); check reads it for the
+  todo/unverified fact rules. `dist/` and `.build/` are gitignored.
+- check also fails on `tel:` links and `hf.space`; it checks own-origin absolute URLs and CSS
+  `url()`s; a missing `#fragment` target is only a warning.
+- `npm run serve` (port 4173) applies vercel.json's headers, so CSP problems show up locally.
+- Fonts come from Fontsource's mirror of Google Fonts (`@fontsource/*@5`, latin subset); the
+  latin subset has no `→`, which falls back to a system font.
+
+Left for later phases: the footer has no work-authorization line (`me.workauth` is todo, and
+check would fail) and no `/llms.txt` mention (it doesn't exist until Phase 6).
+`package-lock.json` was deleted in Phase 1 (zero dependencies). Cache: fonts 1 year immutable;
+`/assets/img` 1 day, must-revalidate.
 
 | Phase | State |
 |---|---|
-| 0 Pre-flight (Srikanth) | not started |
-| 1 Scaffold, build, tokens, fonts | not started |
+| 0 Pre-flight (Srikanth) | done (branch, screenshots, commit b5d33c0); `me.workauth`, `mg.redteam.*` still todo; Vercel preview setting not verified |
+| 1 Scaffold, build, tokens, fonts | complete 2026-11-26, awaiting review |
 | 2 Homepage | not started |
 | 3 Case-study template + Scholium | not started |
 | 4 Other four case studies | not started |
@@ -113,7 +134,7 @@ content/facts.json        every number, with source
 src/partials/             head.html, nav.html, footer.html
 src/pages/                index.html, work/<slug>.html, 404.html
 assets/css/site.css       the one stylesheet
-assets/fonts/             woff2 + OFL.txt per family
+assets/fonts/<family>/    woff2 + OFL.txt per family
 assets/img/               og-image.png, screenshots
 scripts/build.mjs         build -> dist/
 scripts/check.mjs         integrity + link checks (fails the build)

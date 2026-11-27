@@ -1,0 +1,402 @@
+/* site.css — the one stylesheet. Tokens and values from CLAUDE.md §5 and docs/redesign/design/. */
+
+/* ---------- Fonts (self-hosted, latin subset, OFL; see assets/fonts/<family>/OFL.txt) ---------- */
+
+@font-face {
+  font-family: "League Gothic";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/assets/fonts/league-gothic/league-gothic-latin-400.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/assets/fonts/instrument-sans/instrument-sans-latin-400.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/assets/fonts/instrument-sans/instrument-sans-latin-500.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/assets/fonts/instrument-sans/instrument-sans-latin-600.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/assets/fonts/instrument-sans/instrument-sans-latin-700.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/assets/fonts/jetbrains-mono/jetbrains-mono-latin-400.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/assets/fonts/jetbrains-mono/jetbrains-mono-latin-500.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/assets/fonts/jetbrains-mono/jetbrains-mono-latin-700.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* ---------- Tokens ---------- */
+
+:root {
+  --paper: #F3F0E9;
+  --ink: #111111;
+  --ink-2: #2A2824;
+  --muted: #5A5650;
+  --muted-dark: #A8A39A;
+  --line: #D9D4C9;
+  --line-2: #E4DFD4;
+  --line-dark: #3A3833;
+  --card: #FFFFFF;
+  --slate: #1C1B19;
+  --accent: #C8371D;
+  --accent-text: #B3301A;
+  --accent-on-ink: #F08A6E;
+  --warn-bg: #FBEDE8;
+  --on-ink-body: #D9D4C9;
+
+  --font-display: "League Gothic", "Arial Narrow", Impact, sans-serif;
+  --font-body: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --max: 1200px;
+  --pad: 32px;
+  --rule: 1.5px solid var(--ink);
+
+  /* Focus ring colour; flipped inside .on-ink so it stays visible on both grounds. */
+  --focus: var(--ink);
+  --focus-gap: var(--paper);
+}
+
+@media (max-width: 599px) {
+  :root { --pad: 20px; }
+}
+
+/* ---------- Reset ---------- */
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body, h1, h2, h3, h4, p, figure, blockquote, dl, dd, ol, ul, pre { margin: 0; }
+ol[class], ul[class] { padding: 0; list-style: none; }
+img, svg, video, picture { display: block; max-width: 100%; height: auto; }
+input, button, select, textarea { font: inherit; color: inherit; }
+table { border-collapse: collapse; }
+:target { scroll-margin-top: 24px; }
+
+/* ---------- Base typography ---------- */
+
+body {
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+p, li, dd { color: var(--ink-2); }
+strong, b { font-weight: 700; }
+sup { line-height: 0; }
+
+h1, h2, .display {
+  font-family: var(--font-display);
+  font-weight: 400;
+  line-height: 0.95;
+  text-transform: uppercase;
+  letter-spacing: 0.005em;
+  color: inherit;
+}
+h1 { font-size: clamp(72px, 11vw, 168px); line-height: 0.9; }
+h2 { font-size: clamp(40px, 5vw, 56px); line-height: 1; }
+h3 { font-family: var(--font-body); font-size: 22px; line-height: 1.2; font-weight: 700; }
+
+code, pre, kbd, samp { font-family: var(--font-mono); font-size: 0.875em; }
+pre { padding: 18px 20px; background: var(--ink); color: var(--paper); line-height: 1.7; overflow-x: auto; }
+
+a { color: var(--ink); text-decoration-thickness: 1px; text-underline-offset: 0.18em; transition: color 120ms ease; }
+a:hover { color: var(--accent-text); }
+
+/* Mono label: eyebrows, metadata, slate labels. */
+.label {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.label-sm { font-size: 12px; letter-spacing: 0.04em; }
+.label-xs { font-size: 11px; letter-spacing: 0.04em; }
+.label-accent { color: var(--accent-text); }
+
+.lede { max-width: 720px; font-size: 21px; line-height: 1.5; color: var(--ink-2); }
+
+/* ---------- Layout ---------- */
+
+.wrap {
+  width: 100%;
+  max-width: var(--max);
+  margin-inline: auto;
+  padding-inline: var(--pad);
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%);
+  white-space: nowrap; border: 0;
+}
+
+/* Ink-ground regions: text, links and focus ring flip to light. */
+.on-ink {
+  background: var(--ink);
+  color: var(--paper);
+  --focus: var(--paper);
+  --focus-gap: var(--ink);
+}
+.on-ink p, .on-ink li, .on-ink dd { color: var(--on-ink-body); }
+.on-ink .display, .on-ink h1, .on-ink h2, .on-ink h3 { color: var(--paper); }
+.on-ink a { color: var(--paper); }
+.on-ink a:hover { color: var(--accent-on-ink); }
+.on-ink .label { color: var(--muted-dark); }
+.on-ink .label-accent { color: var(--accent-on-ink); }
+
+/* ---------- Focus ---------- */
+
+/* Two-tone ring: a 3px ring in --focus with a 2px gap in --focus-gap, so it reads on
+   paper, on ink and on the accent button. */
+:focus:not(:focus-visible) { outline: none; }
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--focus-gap);
+}
+
+.skip-link {
+  position: absolute;
+  left: 12px;
+  top: -100px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 600;
+  text-decoration: none;
+}
+.skip-link:focus { top: 12px; color: var(--paper); --focus-gap: var(--paper); }
+
+/* ---------- Buttons ---------- */
+
+.btn-row { display: flex; flex-wrap: wrap; gap: 12px; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 10px 22px;
+  border: 1.5px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+.btn:hover { background: var(--ink); color: var(--paper); }
+
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #FFFFFF; }
+.btn-primary:hover { background: var(--accent-text); border-color: var(--accent-text); color: #FFFFFF; }
+
+.btn-secondary { background: transparent; }
+
+.on-ink .btn-secondary { border-color: var(--paper); color: var(--paper); }
+.on-ink .btn-secondary:hover { background: var(--paper); color: var(--ink); }
+.on-ink .btn-primary, .on-ink .btn-primary:hover { color: #FFFFFF; }
+
+.btn-block { display: flex; justify-content: flex-start; width: 100%; min-height: 52px; padding: 10px 20px; }
+
+/* ---------- Clapper stripe (decorative; always aria-hidden) ---------- */
+
+.stripe {
+  height: 18px;
+  background: repeating-linear-gradient(-45deg, var(--paper) 0 14px, var(--ink) 14px 28px);
+}
+.stripe-lg { height: 22px; }
+.stripe-sm { height: 12px; }
+
+/* ---------- Tables ---------- */
+
+.table-scroll { max-width: 100%; overflow-x: auto; }
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.table caption {
+  padding: 0 0 10px;
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.table th, .table td { padding: 12px 16px; text-align: left; vertical-align: top; }
+.table thead th {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.table tbody tr { border-top: 1px solid var(--line-2); }
+.table tbody th { font-weight: 500; color: var(--ink); }
+.table td { color: var(--ink); }
+.table .num { text-align: right; white-space: nowrap; }
+.table .strong { font-weight: 700; }
+.table tr.is-warn { background: var(--warn-bg); }
+.table tr.is-warn .strong { color: var(--accent-text); }
+
+/* Bordered variant with an ink header row (case-study scorecard). */
+.table-boxed { border: var(--rule); }
+.table-boxed thead tr { background: var(--ink); }
+.table-boxed thead th { color: var(--paper); }
+
+/* ---------- Site header / nav ---------- */
+
+.site-header { border-bottom: 1px solid var(--line); }
+
+.site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 28px;
+  padding-block: 18px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.brand-mark {
+  padding: 6px 10px 4px;
+  background: var(--ink);
+  color: var(--paper);
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+.brand-name { font-size: 16px; font-weight: 600; }
+.brand:hover .brand-name { color: var(--accent-text); }
+
+.nav-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 26px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.nav-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+}
+.nav-links a:hover { text-decoration: underline; }
+.nav-links .nav-cta {
+  padding: 0 18px;
+  background: var(--ink);
+  color: var(--paper);
+}
+.nav-links .nav-cta:hover { background: var(--accent-text); color: #FFFFFF; text-decoration: none; }
+
+@media (max-width: 599px) {
+  .site-nav { padding-block: 12px; gap: 4px 20px; }
+  .brand-mark { font-size: 26px; padding: 5px 8px 3px; }
+  .brand-name { font-size: 15px; }
+  .nav-links { gap: 0 18px; font-size: 12px; }
+  .nav-links .nav-cta { padding: 0 14px; }
+}
+
+/* ---------- Site footer ---------- */
+
+.site-footer { padding-block: 72px 48px; }
+.footer-title { font-size: clamp(48px, 7vw, 96px); line-height: 0.95; }
+.footer-lede { margin-top: 18px; font-size: 19px; }
+.site-footer .btn-row { margin-top: 32px; }
+.footer-meta { margin-top: 56px; }
+
+@media (max-width: 599px) {
+  .site-footer { padding-block: 48px 36px; }
+  .footer-lede { font-size: 17px; }
+  .site-footer .btn-row li { width: 100%; }
+  .site-footer .btn { width: 100%; justify-content: flex-start; }
+  .footer-email { overflow-wrap: break-word; }
+}
+
+/* ---------- Stub pages (Phase 1 only; replaced in Phases 2–3) ---------- */
+
+.stub { padding-block: 88px 64px; }
+
+/* ---------- Motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -19,3 +19,7 @@ files.zip
 portfolio-fixes.patch
 .claude/
 .env*
+
+# build output (Vercel runs npm run build)
+dist/
+.build/
