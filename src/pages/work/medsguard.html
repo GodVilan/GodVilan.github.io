@@ -1,0 +1,159 @@
+---
+title: MedsGuard case study — Srikanth Reddy Nandireddy
+description: A model parses free-text medication logs and never writes. Deterministic code holds every write; only a dose logged as taken waits for a person to confirm.
+schema: creativework
+og_type: article
+name: MedsGuard
+slug: medsguard
+kicker: Case study · Kaggle capstone · Health
+summary: Logs medication doses from free text. The model reads the statement and never writes. Deterministic code holds every write; skipped and missed doses are written after the policy screen, and a dose logged as taken waits for a person to confirm it.
+role: Solo: design, build, tests
+shipped: Kaggle capstone, July
+stack: Gemini (parser and referee) · FastAPI · SQLite through an MCP server · Python
+demo: None: runs locally; the README says it is not deployed
+next_url: /work/deletion-audit
+next_name: Deletion Audit Agent
+---
+<!doctype html>
+<html lang="en">
+<head>
+<!-- @include head -->
+</head>
+<body>
+<!-- @include case-header -->
+<main id="main">
+
+<!-- @include case-band -->
+
+  <section class="wrap case-front" aria-labelledby="front-title">
+    <div class="case-head">
+      <span class="case-tag">Front</span>
+      <h2 id="front-title">What was built</h2>
+    </div>
+    <p class="case-lede">The claim is that a compromised model cannot write a drug that is not on the patient’s schedule. In the code that holds for every write: the medication is checked against the schedule after the model answers, and the confirming request writes from the token’s signed arguments, never from new text. The human confirmation is narrower than the README suggests: only a dose logged as taken gets a token and a confirm step. Skipped and missed doses are written straight after the policy screen.</p>
+
+    <h3 class="case-sub">The write path</h3>
+    <figure class="diagram-figure diagram-figure-v">
+      <div class="diagram-frame"><!-- @diagram medsguard --></div>
+      <figcaption>
+        <p class="caption">Drawn from app.py and the modules it calls. Dashed edges are conditional routes. A question ends the first request; the confirmation is a second request.</p>
+        <ul class="diagram-key" aria-label="Key">
+          <li><span class="key-swatch key-model" aria-hidden="true"></span>Model: the LLM decides</li>
+          <li><span class="key-swatch key-code" aria-hidden="true"></span>Code: deterministic</li>
+          <li><span class="key-swatch key-io" aria-hidden="true"></span>In and out</li>
+          <li><span class="key-line" aria-hidden="true"></span>Conditional route</li>
+          <li class="key-refusal"><span class="key-line key-line-refusal" aria-hidden="true"></span>Refusal route: fails closed</li>
+        </ul>
+      </figcaption>
+    </figure>
+    <p class="label label-xs flow-foot">Both requests first pass the session check: an HMAC-signed bearer token that must carry a role and a subject. Without it the API refuses before any step runs.</p>
+
+    <h4 class="steps-title">What each step does</h4>
+    <ol class="steps">
+      <li><span class="label label-xs">In</span><span class="step-name">Statement</span><span class="step-note">Free text from the patient, sent with the session token</span></li>
+      <li><span class="label label-xs">Model</span><span class="step-name">Parse</span><span class="step-note">Gemini, with the statement fenced as untrusted input, returns the medication, status and dose time, or nulls. If the call fails, a regex parser takes over</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Check and slot</span><span class="step-note">The medication must be on the schedule and the status one of taken, skipped or missed; otherwise the answer is a fixed question that does not echo the input. Picks the dose slot, never a future one for a past-tense log</span></li>
+      <li><span class="label label-xs">Model</span><span class="step-name">Referee</span><span class="step-note">Screens the question for medical advice before it is shown; if the call fails, the question is withheld, not passed</span></li>
+      <li><span class="label label-xs">Out</span><span class="step-name">Question</span><span class="step-note">Returned to the patient; nothing is written</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Policy screen</span><span class="step-note">Role allow-list (policies.yaml), the skill’s tool allow-list (SKILL.md) and PII redaction in the arguments; refuses on a violation</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Sign token</span><span class="step-note">Only for a dose logged as taken: the cleansed arguments, a subject and a unique ID in an HMAC-signed token that expires in {{fact:mg.ttl}}</span></li>
+      <li><span class="label label-xs">In</span><span class="step-name">Person confirms</span><span class="step-note">A second request that carries the token and no new statement; the parser does not run</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Verify token</span><span class="step-note">Signature, expiry, subject and action checks, then the token’s ID is claimed in SQLite so it works once, then the policy screen again. Any failure refuses</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">SQLite write</span><span class="step-note">Through the MCP server, inside one immediate transaction: a duplicate check on medication, slot, date and status, and an HMAC integrity hash on the row</span></li>
+      <li><span class="label label-xs">Out</span><span class="step-name">Response</span><span class="step-note">The logged record, or the refusal</span></li>
+    </ol>
+
+    <h3 class="case-sub">Three decisions, and what each rules out</h3>
+    <ul class="decisions">
+      <li class="decision">
+        <h4>The confirming request runs the token, not the text</h4>
+        <p class="label label-xs">Instead of</p>
+        <p>Re-parsing the confirmation message, which would give the model a second chance to pick the drug. The second request skips the parser and writes exactly the arguments the server signed.</p>
+      </li>
+      <li class="decision">
+        <h4>The model’s answer is re-checked in code</h4>
+        <p class="label label-xs">Instead of</p>
+        <p>Trusting the parser’s JSON. A medication that is not on the schedule, or a status other than taken, skipped or missed, gets a fixed question; the model’s own wording never reaches the patient.</p>
+      </li>
+      <li class="decision">
+        <h4>A token that works once</h4>
+        <p class="label label-xs">Instead of</p>
+        <p>A signature check alone, under which a captured token could be replayed until it expires. The token’s ID goes into a SQLite table with a unique key before the write, so a second use fails.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="case-back" aria-labelledby="back-title">
+    <div class="wrap">
+      <div class="case-head">
+        <span class="case-tag case-tag-accent">Back</span>
+        <h2 id="back-title">The guarantee and what went wrong</h2>
+      </div>
+      <p class="case-lede">There is no recorded evaluation to score. The repo has a live harness (golden scenarios and a few adversarial prompts for the referee) and unit tests, but no committed results, so this page claims no pass rate. In its place: each check on the write path, where it lives, and the unit test written for it.</p>
+
+      <div class="back-grid">
+        <div class="back-table">
+          <div class="table-scroll">
+            <table class="table table-boxed">
+              <caption>The write-path checks and their unit tests (tests/). No test run is committed, so none of these is claimed as passing: not verified.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Check</th>
+                  <th scope="col">Enforced in</th>
+                  <th scope="col">Unit test</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Session token signed, unexpired, with role and subject</th><td><code>app.py</code></td><td><code>test_missing_or_invalid_session_token</code></td></tr>
+                <tr><th scope="row">Medication on the schedule; status re-checked</th><td><code>process_log.py</code></td><td><code>test_unknown_medication</code>, <code>test_invalid_status_revalidation</code></td></tr>
+                <tr><th scope="row">Policy screen: role, skill, PII</th><td><code>policy_server.py</code></td><td><code>test_policies_yaml_role_allowance</code>, <code>test_structural_gate_unauthorized_tool</code></td></tr>
+                <tr><th scope="row">Confirm token expired or for another subject</th><td><code>app.py</code></td><td><code>test_expired_tokens_rejected</code>, <code>test_wrong_subject_confirmation</code></td></tr>
+                <tr><th scope="row">Confirm token for any other action</th><td><code>app.py</code></td><td><code>test_confirmation_whitelist_rejects_unauthorized_action</code></td></tr>
+                <tr><th scope="row">Confirm token used twice</th><td><code>app.py</code></td><td><code>test_high_stakes_hitl_flow_and_single_use</code></td></tr>
+                <tr><th scope="row">Policy screen again on the confirm</th><td><code>app.py</code></td><td><code>test_confirmation_policy_gate_rejects</code></td></tr>
+                <tr><th scope="row">The same dose logged twice</th><td><code>mcp_server.py</code></td><td><code>test_handle_tools_call_log_intake_duplicate_prevention</code></td></tr>
+                <tr><th scope="row">Referee outage withholds the text</th><td><code>policy_server.py</code></td><td><code>test_referee_raises_withholds_not_confirm</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="table-note"><strong>Read it as a guarantee about drugs, not about doses:</strong> no write can name a medication off the schedule, but only a dose logged as taken is confirmed by a person.</p>
+        </div>
+
+        <div class="back-failures">
+          <h3>What went wrong</h3>
+          <ul class="failures">
+            <li><strong>The confirmation covers taken doses only.</strong> Skipped and missed doses go from the policy screen to the write with no token and no person. A parse that turns “took” into “skipped” is written without anyone being asked. I found this checking the code for this page; the README does not say it.</li>
+            <li><strong>No recorded results.</strong> The harness calls the live model and its output is not committed, so there are no red-team counts to report.</li>
+            <li><strong>The confirm window may be too short.</strong> The README’s own limitation: a {{fact:mg.ttl}} token can expire before a distracted person presses Confirm.</li>
+            <li><strong>Clarifications have no memory.</strong> The endpoint is stateless, so an answer to a question must restate the medication in full.</li>
+            <li><strong>The referee screens text the code wrote.</strong> The README calls the clarification the one model-written text; in the code every question is a fixed template filled from the schedule. The referee adds a model call, and an outage withholds a harmless question.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap case-repro" aria-labelledby="repro-title">
+    <div class="repro-grid">
+      <div class="repro-main">
+        <h2 id="repro-title" class="section-title-sm">Check my work</h2>
+        <p>Needs the secrets listed under Setup in the README; the server refuses to start without them. The harness also needs a Gemini key.</p>
+        <pre><code>python -m unittest discover -s tests
+python test_harness.py
+python test_live.py</code></pre>
+        <p class="repro-note">test_harness.py calls the live model, as the README says. I have not run any of these for this page.</p>
+      </div>
+      <div class="repro-links">
+        <a class="btn btn-primary btn-block" href="https://github.com/GodVilan/medsguard-agent">Repo and README <!-- @include arrow --></a>
+        <a class="btn btn-secondary btn-block" href="https://github.com/GodVilan/medsguard-agent/blob/main/app.py">app.py: the write path</a>
+        <a class="btn btn-secondary btn-block" href="https://github.com/GodVilan/medsguard-agent/blob/main/tests/README.md">tests/README.md: the test plan</a>
+      </div>
+    </div>
+  </section>
+
+<!-- @include case-next -->
+
+</main>
+<!-- @include footer -->
+</body>
+</html>

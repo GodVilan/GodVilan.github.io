@@ -1,0 +1,259 @@
+---
+title: Srikanth Reddy Nandireddy — Applied AI engineer
+description: The model reads. The code sets the bounds. Applied AI engineer building bounded LLM agents, each shipped with its eval set, its cost and what went wrong.
+schema: person
+---
+<!doctype html>
+<html lang="en">
+<head>
+<!-- @include head -->
+</head>
+<body>
+<!-- @include nav -->
+<main id="main">
+
+  <section class="wrap hero" aria-labelledby="hero-title">
+    <p class="label hero-eyebrow">Applied AI engineer · {{fact:me.location}} · Open to AI Engineer &amp; ML roles</p>
+    <h1 id="hero-title" class="hero-title">The model reads. <span class="accent">The code sets the bounds.</span></h1>
+    <p class="lede hero-lede">I build bounded LLM agents. Models do the reading and the judgment calls; deterministic code sets what they’re allowed to do: the routes, the refusals, the writes and the budget. Every system ships with its eval set, its cost, and what went wrong.</p>
+    <ul class="hero-actions">
+      <li class="span-all"><a class="btn btn-primary" href="/work/scholium">Read the Scholium audit <!-- @include arrow --></a></li>
+      <li class="span-all"><a class="btn btn-secondary" href="/SRIKANTH_REDDY_NANDIREDDY.pdf">Résumé (PDF)</a></li>
+      <li><a class="btn btn-secondary" href="https://github.com/GodVilan">GitHub</a></li>
+      <li><a class="btn btn-secondary" href="mailto:srikanthreddynandireddy@gmail.com">Email</a></li>
+    </ul>
+  </section>
+
+  <section id="takes" class="on-ink" aria-labelledby="takes-title">
+    <div class="wrap takes">
+      <div class="takes-head">
+        <h2 id="takes-title">Four takes</h2>
+        <p class="label label-sm">HackerRank Orchestrate · solo · {{fact:orch.hours}} each</p>
+      </div>
+      <ul class="slates">
+        <li class="slate">
+          <div class="stripe" aria-hidden="true"></div>
+          <div class="slate-body">
+            <h3 class="label label-sm">Take 1 · June</h3>
+            <p class="slate-rank">{{fact:orch.jun.rank}}<span class="slate-field"> / {{fact:orch.jun.field}}</span></p>
+            <p class="slate-top">Top {{fact:orch.jun.top}}</p>
+            <p class="slate-note">Multi-modal evidence review: a VLM reads claim photos; code enforces the verdict’s rules.</p>
+          </div>
+        </li>
+        <li class="slate">
+          <div class="stripe" aria-hidden="true"></div>
+          <div class="slate-body">
+            <h3 class="label label-sm">Take 2 · August</h3>
+            <p class="slate-rank">{{fact:orch.aug.rank}}<span class="slate-field"> / {{fact:orch.aug.field}}</span></p>
+            <p class="slate-top">Top {{fact:orch.aug.top}}</p>
+            <p class="slate-note">Notification router across text, image and voice. Errata published.</p>
+          </div>
+        </li>
+        <li class="slate">
+          <div class="stripe" aria-hidden="true"></div>
+          <div class="slate-body">
+            <h3 class="label label-sm">Take 3 · September</h3>
+            <p class="slate-rank">{{fact:orch.sep.rank}}<span class="slate-field"> / {{fact:orch.sep.field}}</span></p>
+            <p class="slate-top slate-top-ng">Top {{fact:orch.sep.top}} · <abbr class="ng" title="No good: a take that did not work">NG</abbr><span class="visually-hidden"> (no good)</span></p>
+            <p class="slate-note">Buy or Wait. Judges: “not an agent.” They were right; the post-mortem says why.</p>
+          </div>
+        </li>
+        <li class="slate">
+          <div class="stripe" aria-hidden="true"></div>
+          <div class="slate-body">
+            <h3 class="label label-sm">Take 4 · October</h3>
+            <p class="slate-rank">{{fact:orch.oct.rank}}<span class="slate-field"> / {{fact:orch.oct.field}}</span></p>
+            <p class="slate-top">Top {{fact:orch.oct.top}}</p>
+            <p class="slate-note">Deletion audit: a bounded Claude agent extracts; a rules engine rules.</p>
+          </div>
+        </li>
+      </ul>
+    </div>
+  </section>
+
+  <div id="work">
+  <section id="scholium" class="wrap section flagship" aria-labelledby="flagship-title">
+    <p class="label label-accent eyebrow">01 · Flagship · Scholium</p>
+    <h2 id="flagship-title" class="flagship-title">I audited my own agent and retracted my best number.</h2>
+
+    <div class="flagship-grid">
+      <ol class="story">
+        <li>
+          <h3 class="story-step">The claim</h3>
+          <p>My arXiv agent v2.1 reported MRR@5 = {{fact:sch.v21.retracted}} on {{fact:sch.v21.qa}} QA pairs.</p>
+        </li>
+        <li>
+          <h3 class="story-step">The audit</h3>
+          <p>The benchmark pointed at a corpus the project no longer shipped. The number could not be regenerated, so I retracted it.</p>
+        </li>
+        <li>
+          <h3 class="story-step">The rebuild</h3>
+          <p>LangGraph orchestration with a hard bound, fail-closed guardrails, Langfuse tracing, a frozen {{fact:sch.eval.items}}-item eval set, a regression gate and {{fact:sch.tests}} tests. Retriever held identical so the comparison isolates orchestration.</p>
+        </li>
+        <li>
+          <h3 class="story-step">The honest result</h3>
+          <p>A trade, not an improvement: more right answers, fewer wrong ones, and far too many refusals.</p>
+        </li>
+      </ol>
+
+      <div class="scorecard">
+        <table class="table">
+          <caption>
+            <span>Scorecard · n = {{fact:sch.eval.answerable}} answerable items</span>
+            <span class="scorecard-run">v3 = run 1 of 3</span>
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Outcome</th>
+              <th scope="col" class="num">v3 (rebuild)</th>
+              <th scope="col" class="num">v2.1</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><th scope="row">Correct</th><td class="num strong">{{fact:sch.v3.correct.r1}}</td><td class="num">{{fact:sch.v21.correct}}</td></tr>
+            <tr><th scope="row">Wrong</th><td class="num strong">{{fact:sch.v3.wrong.r1}}</td><td class="num">{{fact:sch.v21.wrong}}</td></tr>
+            <tr class="is-warn"><th scope="row">Refused (answerable)</th><td class="num strong">{{fact:sch.v3.refused.r1}}</td><td class="num">{{fact:sch.v21.refused}}</td></tr>
+            <tr><th scope="row">Ambiguous items clarified (of {{fact:sch.eval.ambiguous}})</th><td class="num strong">{{fact:sch.v3.clarified.r1}}</td><td class="num">{{fact:sch.v21.clarified}}</td></tr>
+          </tbody>
+        </table>
+        <p class="scorecard-note">Same {{fact:sch.eval.items}}-item set, corpus, generator and retriever for both versions. Retrieval spread across 3 runs: {{fact:sch.retrieval.spread}}. All three v3 runs are on the case study, and every figure regenerates from the repo.</p>
+      </div>
+    </div>
+
+    <div class="flagship-media">
+      <figure class="shot">
+        <img src="/assets/img/scholium/landing.png"
+             srcset="/assets/img/scholium/landing-800.jpg 800w, /assets/img/scholium/landing-1200.jpg 1200w, /assets/img/scholium/landing-1600.jpg 1600w, /assets/img/scholium/landing.png 2200w"
+             sizes="(min-width: 1200px) 760px, calc(100vw - 40px)" width="2200" height="1590" loading="lazy" decoding="async"
+             alt="Scholium's web page: an example question about a paper in the corpus, the generated answer with an inline citation, and the two source papers it cites.">
+        <figcaption class="label label-xs">Captured 2026-10-11 from the then-live Space; demo offline since Nov 2026</figcaption>
+      </figure>
+      <div class="flagship-links">
+        <a class="btn btn-primary btn-block" href="/work/scholium">Full case study <!-- @include arrow --></a>
+        <a class="btn btn-secondary btn-block" href="https://github.com/GodVilan/langgraph-research-agent">Repo · README · AUDIT.md</a>
+        <p class="label label-xs">Run it locally: make install · make index · python -m src.cli query</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap section" aria-labelledby="selected-title">
+    <p class="label label-accent eyebrow">02 · Selected work</p>
+    <h2 id="selected-title" class="section-title">Same split, three domains</h2>
+
+    <ul class="cards">
+      <li class="card" id="evidence-review">
+        <div class="card-head">
+          <p class="label label-xs">Insurance · Take 1</p>
+          <h3>Multi-Modal Evidence Review</h3>
+        </div>
+        <dl class="split">
+          <div class="split-model"><dt class="label label-xs">Model’s job</dt><dd>Read claim photos, chat and history, and set the claim status ({{fact:ev.model}}).</dd></div>
+          <div class="split-code on-ink"><dt class="label label-xs">Code’s job</dt><dd>A verifier checks every field against the schema and the rules between fields, and repairs what breaks them.</dd></div>
+        </dl>
+        <p class="card-result">On {{fact:ev.n}} labelled claims, shipped at {{fact:ev.status.ours}} claim-status accuracy against the single-pass baseline’s {{fact:ev.status.base}}, a gap of {{fact:ev.status.gap}}, because the baseline over-flags ({{fact:ev.flags.base}}). Under prompt injection, {{fact:ev.inj.held}} verdicts held and {{fact:ev.inj.leaked}} leaked.</p>
+        <p class="card-links">
+          <a href="/work/evidence-review">Case study<span class="visually-hidden">: Multi-Modal Evidence Review</span> <!-- @include arrow --></a>
+          <a href="https://github.com/GodVilan/HackerRank-Orchestrate-June-2026">Repo<span class="visually-hidden">: Multi-Modal Evidence Review</span></a>
+        </p>
+      </li>
+      <li class="card" id="medsguard">
+        <div class="card-head">
+          <p class="label label-xs">Health · Kaggle capstone</p>
+          <h3>MedsGuard</h3>
+        </div>
+        <dl class="split">
+          <div class="split-model"><dt class="label label-xs">Model’s job</dt><dd>Parse free-text medication logs into structured slots.</dd></div>
+          <div class="split-code on-ink"><dt class="label label-xs">Code’s job</dt><dd>Deterministic code holds every write. A dose logged as taken also needs an HMAC-verified session, a single-use {{fact:mg.ttl}} token and a person’s confirmation.</dd></div>
+        </dl>
+        <p class="card-result">The LLM never writes. Skipped and missed doses are written after the policy screen; a dose logged as taken waits for a person to confirm.</p>
+        <p class="card-links">
+          <a href="/work/medsguard">Case study<span class="visually-hidden">: MedsGuard</span> <!-- @include arrow --></a>
+          <a href="https://github.com/GodVilan/medsguard-agent">Repo<span class="visually-hidden">: MedsGuard</span></a>
+        </p>
+      </li>
+      <li class="card" id="deletion-audit">
+        <div class="card-head">
+          <p class="label label-xs">Privacy · Take 4</p>
+          <h3>Deletion Audit Agent</h3>
+        </div>
+        <dl class="split">
+          <div class="split-model"><dt class="label label-xs">Model’s job</dt><dd>Read intent; extract records from screenshots and PDFs.</dd></div>
+          <div class="split-code on-ink"><dt class="label label-xs">Code’s job</dt><dd>Deterministic rules engine decides each audit.</dd></div>
+        </dl>
+        <p class="card-result">{{fact:orch.oct.rank}} of {{fact:orch.oct.field}}, final score {{fact:orch.oct.final}}. The README lists its known limitations.</p>
+        <p class="card-links">
+          <a href="/work/deletion-audit">Case study<span class="visually-hidden">: Deletion Audit Agent</span> <!-- @include arrow --></a>
+          <a href="https://github.com/GodVilan/deletion-audit-agent">Repo<span class="visually-hidden">: Deletion Audit Agent</span></a>
+        </p>
+      </li>
+    </ul>
+
+    <article class="row-card" id="dare-rec">
+      <div class="row-card-body">
+        <p class="label label-xs">For ML engineer roles · Recommendation</p>
+        <h3>DARE-Rec: EASE, LightGCN and ALS ensemble on MovieLens-1M</h3>
+        <p>NDCG@10 of {{fact:dr.ndcg}} on {{fact:dr.ratings}} (random per-user holdout). The published EASE<sup>R</sup> figure of {{fact:dr.ndcg.pub}} (Anelli et al., 2022) used a different evaluation protocol, so the two aren’t directly comparable. On the same split, the ensemble only ties TemporalEASE alone ({{fact:dr.ndcg.tease}}).</p>
+      </div>
+      <p class="card-links">
+        <a href="/work/dare-rec">Case study<span class="visually-hidden">: DARE-Rec</span> <!-- @include arrow --></a>
+        <a href="https://github.com/GodVilan/Netflix-Personalized-Recommender">Repo<span class="visually-hidden">: DARE-Rec</span></a>
+      </p>
+    </article>
+  </section>
+  </div>
+
+  <section class="wrap section" aria-labelledby="archive-title">
+    <p class="label label-accent eyebrow">03 · More work</p>
+    <h2 id="archive-title" class="section-title section-title-sm">The archive</h2>
+    <ul class="archive">
+      <li><a href="https://github.com/GodVilan/TalentFabric-AI">TalentFabric AI</a><p>A {{fact:tf.agents}}-agent Microsoft Agent Framework workflow, Critic/Verifier loop, MCP citations. Demo video.</p></li>
+      <li><a href="https://github.com/GodVilan/Hackerrank-Orchestrate-aug26">Notification Router · Take 2</a><p>Notify, digest or mute across text, image and voice notes. {{fact:orch.aug.rank}} of {{fact:orch.aug.field}}. ERRATA.md published.</p></li>
+      <li><a href="https://github.com/GodVilan/buy-or-wait-agent">Buy or Wait · Take 3</a><p>{{fact:bow.horizon}} cash-flow simulator. {{fact:orch.sep.rank}} of {{fact:orch.sep.field}}. “What went wrong” in the README.</p></li>
+      <li><a href="https://github.com/GodVilan/Real-Time-CCFDS-With-MLOPs">Fraud detection MLOps</a><p>GitHub Actions, an MLflow model registry, and a Dockerized FastAPI service on AWS. The pipeline is the point.</p></li>
+      <li><a href="https://github.com/GodVilan/arXiv-rag">arXiv-rag</a><p>The embedding benchmark Scholium grew out of. Superseded.</p></li>
+      <li><a href="https://github.com/GodVilan/Multimodal-Emotion-Recognition-MELD-via-Cross-Modal-Transformers">Multimodal emotion recognition</a><p>BERT, Wav2Vec2 and ViT fusion for emotion classification on MELD.</p></li>
+      <li><a href="https://github.com/GodVilan/US-COVID-19-Mortality-Intelligence-Forecasting-System">COVID-19 mortality forecasting</a><p>SARIMAX vs Prophet vs XGBoost on US mortality data.</p></li>
+      <li><a href="https://github.com/GodVilan/Fake-News-Detection-Using-TF-IDF-Logistic-Regression-and-DistilBERT-Transformer-Models">Fake news detection</a><p>TF-IDF + logistic regression vs fine-tuned DistilBERT.</p></li>
+    </ul>
+  </section>
+
+  <section id="writing" class="wrap section" aria-labelledby="writing-title">
+    <p class="label label-accent eyebrow">04 · Writing</p>
+    <h2 id="writing-title" class="section-title section-title-sm">Notes from the builds</h2>
+    <ul class="posts">
+      <li class="post">
+        <p class="label label-xs">{{fact:post.judge.date}} · {{fact:post.judge.read}}</p>
+        <h3><a class="post-link" href="https://srikanth2314.medium.com/an-ai-judge-read-my-repo-and-found-my-dead-code-656407924e32">An AI Judge Read My Repo and Found My Dead Code</a></h3>
+      </li>
+      <li class="post">
+        <p class="label label-xs">{{fact:post.optim.date}} · {{fact:post.optim.read}}</p>
+        <h3><a class="post-link" href="https://srikanth2314.medium.com/why-optimizer-choice-matters-more-than-you-think-a-cnn-case-study-on-cifar-10-f05c6887cabf">Why Optimizer Choice Matters More Than You Think</a></h3>
+      </li>
+      <li class="post">
+        <p class="label label-xs">{{fact:post.rag.date}} · {{fact:post.rag.read}}</p>
+        <h3><a class="post-link" href="https://srikanth2314.medium.com/building-a-semantic-research-assistant-a-production-rag-pipeline-over-120-arxiv-papers-9ed3073da527">Building a Semantic Research Assistant</a></h3>
+        <p class="post-flag"><a class="label label-xs label-accent" href="/work/scholium#front">Numbers retracted, see the Scholium audit <!-- @include arrow --></a></p>
+      </li>
+    </ul>
+  </section>
+
+  <section id="about" class="wrap section about" aria-labelledby="about-title">
+    <p class="label label-accent eyebrow">05 · About</p>
+    <div class="about-grid">
+      <div>
+        <h2 id="about-title" class="section-title section-title-sm">Srikanth Reddy Nandireddy</h2>
+        <p class="about-text">I finished my master’s in Data Science &amp; AI and have spent the months since shipping agents against deadlines and judges. I care more about what a system does when it is wrong than about its best demo.</p>
+      </div>
+      <dl class="facts-list">
+        <div><dt class="label label-xs">Education</dt><dd>{{fact:me.ms}}, GPA {{fact:me.gpa}} · {{fact:me.btech}}</dd></div>
+        <div><dt class="label label-xs">Teaching</dt><dd>Graduate Lab Assistant, Data Science, UCM, {{fact:me.gla}}: {{fact:me.gla.labs}}</dd></div>
+        <div><dt class="label label-xs">Internships</dt><dd>Data Scientist Intern, Swecha: Telugu speech recognition</dd></div>
+        <div><dt class="label label-xs">Stack</dt><dd>Python · LangGraph · Claude &amp; Gemini APIs · FAISS · BM25 · Langfuse · FastAPI · Docker · MLflow · AWS · PyTorch</dd></div>
+      </dl>
+    </div>
+  </section>
+
+</main>
+<!-- @include footer -->
+</body>
+</html>

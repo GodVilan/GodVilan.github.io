@@ -1,0 +1,193 @@
+---
+title: Scholium case study — Srikanth Reddy Nandireddy
+description: Scholium: a LangGraph rebuild of my arXiv Q&A agent after I retracted its benchmark, with the full scorecard and what went wrong.
+schema: creativework
+og_type: article
+name: Scholium
+slug: scholium
+kicker: Case study · Flagship
+summary: A grounded Q&A agent over {{fact:sch.papers}} arXiv ML papers, rebuilt after I retracted my own benchmark.
+role: Solo: design, build, eval
+shipped: v3.0, {{fact:sch.shipped}}
+stack: LangGraph · FAISS (BGE-large) with a BM25 fallback · Gemini · Langfuse · FastAPI · Docker
+demo: Offline since Nov 2026 · screenshots below
+next_url: /work/evidence-review
+next_name: Multi-Modal Evidence Review
+---
+<!doctype html>
+<html lang="en">
+<head>
+<!-- @include head -->
+</head>
+<body>
+<!-- @include case-header -->
+<main id="main">
+
+<!-- @include case-band -->
+
+  <section class="wrap case-media" aria-label="Screenshots">
+    <!-- Phase 8: the recorded-run <figure> (video, poster, captions track) goes first in this section. -->
+    <div class="case-shots">
+      <figure class="shot">
+        <a href="/assets/img/scholium/landing.png">
+          <img src="/assets/img/scholium/landing.png"
+               srcset="/assets/img/scholium/landing-800.jpg 800w, /assets/img/scholium/landing-1200.jpg 1200w, /assets/img/scholium/landing-1600.jpg 1600w, /assets/img/scholium/landing.png 2200w"
+               sizes="(min-width: 1200px) 560px, (min-width: 920px) calc(50vw - 40px), calc(100vw - 40px)" width="2200" height="1590" fetchpriority="high" decoding="async"
+               alt="Scholium's web page: an example question about a paper in the corpus, the generated answer with an inline citation, and the two source papers it cites.">
+        </a>
+        <figcaption class="caption">The landing page answering the README’s example question. Captured 2026-10-11 from the then-live Space; demo offline since Nov 2026.</figcaption>
+      </figure>
+      <figure class="shot">
+        <a href="/assets/img/scholium/langfuse-trace.png">
+          <img src="/assets/img/scholium/langfuse-trace.png"
+               srcset="/assets/img/scholium/langfuse-trace-800.jpg 800w, /assets/img/scholium/langfuse-trace-1200.jpg 1200w, /assets/img/scholium/langfuse-trace-1600.jpg 1600w, /assets/img/scholium/langfuse-trace.png 2940w"
+               sizes="(min-width: 1200px) 560px, (min-width: 920px) calc(50vw - 40px), calc(100vw - 40px)" width="2940" height="1668" loading="lazy" decoding="async"
+               alt="A Langfuse trace for one query: the span tree from the query through LangGraph and validate_input down to the Gemini call, with latency, cost and token counts, and the question and answer.">
+        </a>
+        <figcaption class="caption">Langfuse trace of one query from the Phase 4 evaluation run, in the project’s self-hosted Langfuse. Trace recorded 2026-09-22; screenshot from the Scholium repo (docs/img), committed 2026-09-23.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="front" class="wrap case-front" aria-labelledby="front-title">
+    <div class="case-head">
+      <span class="case-tag">Front</span>
+      <h2 id="front-title">What was built</h2>
+    </div>
+    <p class="case-lede">v2.1 reported MRR@5 = {{fact:sch.v21.retracted}} on {{fact:sch.v21.qa}} QA pairs; the benchmark could not be regenerated, so I retracted it. The rebuild keeps v2.1’s corpus and retriever and replaces the orchestration around them: a bounded LangGraph flow, guards that fail closed, a checkpoint after every step, and a trace for every query.</p>
+
+    <h3 class="case-sub">The request path</h3>
+    <figure class="diagram-figure">
+      <div class="diagram-frame"><!-- @diagram scholium --></div>
+      <figcaption>
+        <p class="caption">Drawn from the graph LangGraph exports (docs/img/graph.mmd). Dashed edges are conditional routes.</p>
+        <ul class="diagram-key" aria-label="Key">
+          <li><span class="key-swatch key-model" aria-hidden="true"></span>Model: the LLM decides</li>
+          <li><span class="key-swatch key-code" aria-hidden="true"></span>Code: deterministic</li>
+          <li><span class="key-swatch key-io" aria-hidden="true"></span>In and out</li>
+          <li><span class="key-line" aria-hidden="true"></span>Conditional route</li>
+          <li class="key-refusal"><span class="key-line key-line-refusal" aria-hidden="true"></span>Refusal route: fails closed</li>
+        </ul>
+      </figcaption>
+    </figure>
+    <p class="label label-xs flow-foot">Every step checkpointed (SqliteSaver) and traced (Langfuse). Budget ceilings are checked on every routing edge.</p>
+
+    <h4 class="steps-title">What each step does</h4>
+    <ol class="steps">
+      <li><span class="label label-xs">In</span><span class="step-name">Question</span><span class="step-note"></span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Input checks</span><span class="step-note">Length, hidden characters, injection rules; refuses on a hit</span></li>
+      <li><span class="label label-xs">Model</span><span class="step-name">Scope classifier</span><span class="step-note">Skipped on an in-scope keyword hit; sampling pinned; an error refuses, never passes</span></li>
+      <li><span class="label label-xs">Model</span><span class="step-name">Plan sub-questions</span><span class="step-note">A LangGraph node with counted bounds</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Retrieve</span><span class="step-note">FAISS (BGE-large), BM25 fallback; frozen</span></li>
+      <li><span class="label label-xs">Model</span><span class="step-name">Answer or refuse</span><span class="step-note">With citations to retrieved chunks</span></li>
+      <li><span class="label label-xs">Model</span><span class="step-name">Critique</span><span class="step-note">Can send it back to Retrieve while the budget allows; an error is never a pass</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Finalize</span><span class="step-note">One exit and one response shape for answers, refusals and truncations</span></li>
+    </ol>
+
+    <h3 class="case-sub">Three decisions, and what they replaced</h3>
+    <ul class="decisions">
+      <li class="decision">
+        <h4>A bounded graph, not a free ReAct loop</h4>
+        <p class="label label-xs">Replaced</p>
+        <p>v2.1’s free-tool-choice loop, whose worst case was {{fact:sch.v21.worstcalls}} LLM calls for one question with no cost ceiling. Loop-guard code made up {{fact:sch.v21.loopguard}} of its orchestrator.</p>
+      </li>
+      <li class="decision">
+        <h4>Guards that fail closed</h4>
+        <p class="label label-xs">Replaced</p>
+        <p>v2.1’s scope check, which returned “in scope” on any exception, and its critic, which passed from a bare <code>except</code>. A critic that never ran looked like one that approved.</p>
+      </li>
+      <li class="decision">
+        <h4>Retriever held identical</h4>
+        <p class="label label-xs">Replaced</p>
+        <p>Nothing, on purpose. The same {{fact:sch.papers}}-paper corpus, index and generator serve both versions, so any difference comes from orchestration, not retrieval.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="case-back" aria-labelledby="back-title">
+    <div class="wrap">
+      <div class="case-head">
+        <span class="case-tag case-tag-accent">Back</span>
+        <h2 id="back-title">The scorecard and what went wrong</h2>
+      </div>
+      <p class="case-lede">Frozen {{fact:sch.eval.items}}-item eval set: {{fact:sch.eval.factual}} factual, {{fact:sch.eval.multihop}} multi-hop, {{fact:sch.eval.unanswerable}} unanswerable, {{fact:sch.eval.ambiguous}} ambiguous. The target was {{fact:sch.eval.target}}; the shortfall is construction defects, not a lack of papers, itemised in <a href="https://github.com/GodVilan/langgraph-research-agent/blob/main/docs/EVALS.md">EVALS.md</a>.</p>
+
+      <div class="back-grid">
+        <div class="back-table">
+          <div class="table-scroll">
+            <table class="table table-boxed">
+              <caption>Eval set: {{fact:sch.eval.items}} items, sha de699d68. v3 columns are the unpinned Phase 4 runs (r1 / r2 / r3). v2.1 was not re-run, so its variance is unmeasured.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Metric</th>
+                  <th scope="col" class="num">v3 (r1 / r2 / r3)</th>
+                  <th scope="col" class="num">v2.1</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Correct (of {{fact:sch.eval.answerable}})</th><td class="num strong">{{fact:sch.v3.correct}}</td><td class="num">{{fact:sch.v21.correct}}</td></tr>
+                <tr><th scope="row">Wrong (of {{fact:sch.eval.answerable}})</th><td class="num strong">{{fact:sch.v3.wrong}}</td><td class="num">{{fact:sch.v21.wrong}}</td></tr>
+                <tr class="is-warn"><th scope="row">Refused answerable (of {{fact:sch.eval.answerable}})</th><td class="num strong">{{fact:sch.v3.refused}}</td><td class="num">{{fact:sch.v21.refused}}</td></tr>
+                <tr><th scope="row">Ambiguous clarified (of {{fact:sch.eval.ambiguous}})</th><td class="num strong">{{fact:sch.v3.clarified}}</td><td class="num">{{fact:sch.v21.clarified}}</td></tr>
+                <tr><th scope="row">Recall@5, chunks (of {{fact:sch.eval.factual}})</th><td class="num">{{fact:sch.v3.recall5}}</td><td class="num">{{fact:sch.v21.recall5}}</td></tr>
+                <tr><th scope="row">MRR (of {{fact:sch.eval.factual}})</th><td class="num">{{fact:sch.v3.mrr}}</td><td class="num strong">{{fact:sch.v21.mrr}}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="table-note">Retrieval was identical in all three v3 runs (spread {{fact:sch.retrieval.spread}}), so its rows show one value. Bold marks the side the evaluation names as better; for Recall@5 it names neither.</p>
+          <p class="table-note">The shipping configuration pins the scope guardrail’s sampling. In its own three runs it refused {{fact:sch.pinned.refused}} answerable items, against {{fact:sch.v3.refused}} unpinned: inside either spread, so not shown to be a difference.</p>
+          <p class="table-note"><strong>Read it as a trade:</strong> v3 answers from a narrower context, so it is wrong less often and refuses more, and it does not retrieve better.</p>
+        </div>
+
+        <div class="back-failures">
+          <h3>What went wrong</h3>
+          <ul class="failures">
+            <li><strong>Refuses {{fact:sch.v3.refused.r1}} of {{fact:sch.eval.answerable}} answerable questions.</strong> The largest single failure, and why refusal accuracy is never quoted without it.</li>
+            <li><strong>The input guardrail blocks in-scope questions.</strong> Pinned for determinism, it refuses the same {{fact:sch.guardrail.block}} of {{fact:sch.eval.factual}} verified in-scope questions every time.</li>
+            <li><strong>I under-reported spend.</strong> The docs recorded the agent side as free; the provider billed {{fact:sch.billed.total}} over the project. Corrected and logged as a decision.</li>
+            <li><strong>Neither version is good at this set.</strong> On {{fact:sch.both.miss}} of {{fact:sch.eval.factual}} factual items, neither retrieves the gold chunk.</li>
+          </ul>
+          <aside class="ceiling" aria-label="Ceiling metric">
+            <p class="label label-xs">Ceiling metric</p>
+            <p>Attribute refusals were {{fact:sch.attr.refusal}} in every judged run, for both versions. That shows the item type is too easy to separate the systems, not that either one refuses well.</p>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap case-repro" aria-labelledby="repro-title">
+    <div class="repro-grid">
+      <div class="repro-main">
+        <h2 id="repro-title" class="section-title-sm">Check my work</h2>
+        <p>{{fact:sch.tests}} tests collected. The scorecard on this page regenerates from the repo:</p>
+        <pre><code>make verify-dataset
+make metrics-compare
+make metrics-spread
+make gate</code></pre>
+        <p class="repro-note">The billed figure is the exception: it comes from the provider’s own billing record, entered by hand with its source.</p>
+      </div>
+      <div class="repro-links">
+        <a class="btn btn-primary btn-block" href="https://github.com/GodVilan/langgraph-research-agent">Repo and README <!-- @include arrow --></a>
+        <a class="btn btn-secondary btn-block" href="https://github.com/GodVilan/langgraph-research-agent/blob/main/docs/AUDIT.md">AUDIT.md: why v2.1 was retracted</a>
+        <a class="btn btn-secondary btn-block" href="https://github.com/GodVilan/langgraph-research-agent/blob/main/docs/PHASE4.md">PHASE4.md: the full evaluation</a>
+        <a class="btn btn-secondary btn-block" href="https://github.com/GodVilan/langgraph-research-agent/blob/main/docs/POSTMORTEM.md">POSTMORTEM.md: what went wrong</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap case-differently" aria-labelledby="differently-title">
+    <h2 id="differently-title" class="section-title-sm">What I’d do differently</h2>
+    <ul class="differently">
+      <li><strong>Check the provider’s billing record from day one, then weekly.</strong> I recorded the agent’s model calls as free; the provider billed {{fact:sch.billed.total}} over the project. One comparison against its own record would have caught that early.</li>
+      <li><strong>Build the eval set before the orchestration it measures, and review it by hand early.</strong> It froze at {{fact:sch.eval.items}} items against a target of {{fact:sch.eval.target}}, mostly because the construction tooling measured the wrong property, not because the corpus ran out.</li>
+      <li><strong>Run the same input through every component before trusting any one component’s tests.</strong> The scope guardrail, the retriever and the generator each passed validation on questions that still used the papers’ own wording; together they produced the largest failure, the refused answerable questions.</li>
+    </ul>
+  </section>
+
+<!-- @include case-next -->
+
+</main>
+<!-- @include footer -->
+</body>
+</html>

@@ -1,0 +1,148 @@
+---
+title: DARE-Rec case study — Srikanth Reddy Nandireddy
+description: An EASE, LightGCN and ALS ensemble on MovieLens-1M. On a random per-user holdout it only ties TemporalEASE alone; MMR trades a little NDCG for diversity.
+schema: creativework
+og_type: article
+name: DARE-Rec
+slug: dare-rec
+kicker: Case study · For ML roles · Recommendation
+summary: An ensemble of EASE, LightGCN and implicit ALS on MovieLens-1M. NDCG@10 is {{fact:dr.ndcg}} on a random per-user holdout, a tie with TemporalEASE alone on the same split.
+role: Solo: models, evaluation, API
+shipped: April
+stack: PyTorch · implicit · SciPy · pandas · FastAPI
+demo: None: a local FastAPI service over precomputed scores
+next_url: /work/scholium
+next_name: Scholium
+---
+<!doctype html>
+<html lang="en">
+<head>
+<!-- @include head -->
+</head>
+<body>
+<!-- @include case-header -->
+<main id="main">
+
+<!-- @include case-band -->
+
+  <section class="wrap case-front" aria-labelledby="front-title">
+    <div class="case-head">
+      <span class="case-tag">Front</span>
+      <h2 id="front-title">What was built</h2>
+    </div>
+    <p class="case-lede">The result first. On {{fact:dr.ratings}}, the ensemble’s NDCG@10 is {{fact:dr.ndcg}} on a random per-user holdout. On that same split, TemporalEASE alone scores {{fact:dr.ndcg.tease}}, so the blend adds nothing measurable to accuracy. The published EASE<sup>R</sup> figure, {{fact:dr.ndcg.pub}} (Anelli et al., 2022), used a different evaluation protocol, so it is not a head-to-head comparison, and this repo never ran standard EASE<sup>R</sup> on its own split. What it does show is a diversity trade you can set: MMR re-ranking lifts ILD@10 ({{fact:dr.mmr.ild}}) and lowers NDCG@10 to {{fact:dr.mmr.ndcg}}.</p>
+
+    <h3 class="case-sub">The training and evaluation path</h3>
+    <figure class="diagram-figure">
+      <div class="diagram-frame"><!-- @diagram dare-rec --></div>
+      <figcaption>
+        <p class="caption">Drawn from src/run_experiment.py and the modules it calls. Every run takes every edge: the blend and its re-ranking are both scored.</p>
+        <ul class="diagram-key" aria-label="Key">
+          <li><span class="key-swatch key-model" aria-hidden="true"></span>Model: learned from the ratings</li>
+          <li><span class="key-swatch key-code" aria-hidden="true"></span>Code: deterministic</li>
+          <li><span class="key-swatch key-io" aria-hidden="true"></span>In</li>
+        </ul>
+      </figcaption>
+    </figure>
+    <p class="label label-xs flow-foot">The API serves the blended scores this run precomputes. It does not apply MMR.</p>
+
+    <h4 class="steps-title">What each step does</h4>
+    <ol class="steps">
+      <li><span class="label label-xs">In</span><span class="step-name">Ratings</span><span class="step-note">MovieLens-1M: {{fact:dr.ratings}}</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Holdout split</span><span class="step-note">Random, per user, with a fixed seed: a share of each user’s ratings is held out for test and for validation. Users with very few ratings stay in training</span></li>
+      <li><span class="label label-xs">Model</span><span class="step-name">Base models</span><span class="step-note">TemporalEASE (closed form, time-decayed weights), LightGCN (graph convolution, BPR loss) and implicit ALS each score every item for every user</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Blend scores</span><span class="step-note">A weighted sum of the three score matrices; a grid search on validation NDCG@10 picks the weights; in the README’s run it put most of the weight on TemporalEASE</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">MMR re-rank</span><span class="step-note">Re-orders each user’s top candidates, trading the blended score against genre similarity to the items already chosen</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Evaluate</span><span class="step-note">NDCG@10, recall, ILD@10 (genre dissimilarity within a list), coverage and novelty on the held-out ratings</span></li>
+    </ol>
+
+    <h3 class="case-sub">Three decisions, and what they replaced</h3>
+    <ul class="decisions">
+      <li class="decision">
+        <h4>A random per-user holdout split</h4>
+        <p class="label label-xs">Replaced</p>
+        <p>Leave-one-out, which earlier versions used and the tests still use. The switch was meant to line the numbers up with the published table; the protocols still differ, so the comparison that holds is the one inside this split.</p>
+      </li>
+      <li class="decision">
+        <h4>TemporalEASE as the anchor</h4>
+        <p class="label label-xs">Replaced</p>
+        <p>The neural and two-tower models of the earlier versions. The rewrite put a closed-form linear model at the centre with LightGCN and ALS as minor terms in the blend.</p>
+      </li>
+      <li class="decision">
+        <h4>Diversity as its own step, scored on its own</h4>
+        <p class="label label-xs">Instead of</p>
+        <p>Folding diversity into the blend weights. MMR sits after the blend, and both lists are scored, so the cost in NDCG@10 and the gain in ILD@10 are each visible.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="case-back" aria-labelledby="back-title">
+    <div class="wrap">
+      <div class="case-head">
+        <span class="case-tag case-tag-accent">Back</span>
+        <h2 id="back-title">The scorecard and what went wrong</h2>
+      </div>
+      <p class="case-lede">One training run on {{fact:dr.ratings}}, scored on the held-out ratings of every user. Every row in the table comes from that one split.</p>
+
+      <div class="back-grid">
+        <div class="back-table">
+          <div class="table-scroll">
+            <table class="table table-boxed">
+              <caption>NDCG@10 on MovieLens-1M, random per-user holdout, one run. Figures from the repo’s README; no result file from the run is committed.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Model</th>
+                  <th scope="col" class="num">NDCG@10</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">TemporalEASE alone</th><td class="num">{{fact:dr.ndcg.tease}}</td></tr>
+                <tr><th scope="row">DARE ensemble</th><td class="num">{{fact:dr.ndcg}}</td></tr>
+                <tr><th scope="row">DARE ensemble + MMR</th><td class="num">{{fact:dr.mmr.ndcg}}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="table-note">MMR: ILD@10 {{fact:dr.mmr.ild}}, measured on the same lists.</p>
+          <p class="table-note">Not in the table: the published EASE<sup>R</sup> figure, {{fact:dr.ndcg.pub}} (Anelli et al., 2022). It used a different evaluation protocol, so it is not directly comparable with these rows.</p>
+          <p class="table-note"><strong>Read it as:</strong> the ensemble ties its strongest component on the same split; MMR buys within-list genre diversity for a small loss in NDCG@10.</p>
+        </div>
+
+        <div class="back-failures">
+          <h3>What went wrong</h3>
+          <ul class="failures">
+            <li><strong>The blend adds nothing measurable to accuracy.</strong> On the same split the ensemble only ties TemporalEASE alone.</li>
+            <li><strong>No same-split run of standard EASE<sup>R</sup>.</strong> The only external reference is the published figure, from a different protocol, so the repo cannot say how it compares with that baseline.</li>
+            <li><strong>The README mislabels the split.</strong> It says temporal leave-one-out; the code that produced the numbers holds out a random share of each user’s ratings. Its hyperparameter table does not match the code’s defaults either.</li>
+            <li><strong>The README’s A/B results are a simulation.</strong> Both arms’ click rates are typed into run_experiment.py and the bandit recovers them, so they test the bandit code, not the recommender. They are left off this page for that reason.</li>
+            <li><strong>The diversity metric is the re-ranker’s own objective.</strong> MMR penalizes genre similarity and ILD@10 measures genre dissimilarity, so part of the gain is by construction.</li>
+            <li><strong>The long-tail component has the least coverage.</strong> LightGCN was meant to add long-tail items; the README’s own limitations show it has the lowest catalog coverage of the three.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap case-repro" aria-labelledby="repro-title">
+    <div class="repro-grid">
+      <div class="repro-main">
+        <h2 id="repro-title" class="section-title-sm">Check my work</h2>
+        <p>MovieLens-1M is in the repo (ml-1m/). LightGCN trains much faster on a GPU. The flag below skips the simulated A/B test.</p>
+        <pre><code>pip install -r requirements.txt
+python src/run_experiment.py --data_dir ml-1m/ --skip_ab
+pytest tests</code></pre>
+        <p class="repro-note">The run writes results.json; I have not re-run it for this page, so the figures above are the README’s.</p>
+      </div>
+      <div class="repro-links">
+        <a class="btn btn-primary btn-block" href="https://github.com/GodVilan/Netflix-Personalized-Recommender">Repo and README <!-- @include arrow --></a>
+        <a class="btn btn-secondary btn-block" href="https://github.com/GodVilan/Netflix-Personalized-Recommender/blob/main/src/run_experiment.py">run_experiment.py: the whole run</a>
+        <a class="btn btn-secondary btn-block" href="https://github.com/GodVilan/Netflix-Personalized-Recommender/blob/main/src/data_processing.py">data_processing.py: the split</a>
+      </div>
+    </div>
+  </section>
+
+<!-- @include case-next -->
+
+</main>
+<!-- @include footer -->
+</body>
+</html>

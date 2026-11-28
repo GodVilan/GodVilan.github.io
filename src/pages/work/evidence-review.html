@@ -1,0 +1,169 @@
+---
+title: Evidence Review case study — Srikanth Reddy Nandireddy
+description: A vision model reads damage-claim photos and sets the claim status; code checks and repairs every field. Why it shipped below the baseline's accuracy.
+schema: creativework
+og_type: article
+name: Multi-Modal Evidence Review
+slug: evidence-review
+kicker: Case study · Take 1 · Insurance
+summary: Reviews damage-insurance claims from photos, chat and history. It shipped at {{fact:ev.status.ours}} claim-status accuracy, below the single-pass baseline’s {{fact:ev.status.base}}, on {{fact:ev.n}} labelled claims, because the baseline’s flags were not worth acting on.
+role: Solo, in {{fact:orch.hours}}: design, build, eval
+shipped: HackerRank Orchestrate, June · {{fact:orch.jun.rank}} of {{fact:orch.jun.field}}
+stack: {{fact:ev.model}} for both model calls · Python · Pillow · pandas
+demo: None: a batch job over the challenge’s CSV files
+next_url: /work/medsguard
+next_name: MedsGuard
+---
+<!doctype html>
+<html lang="en">
+<head>
+<!-- @include head -->
+</head>
+<body>
+<!-- @include case-header -->
+<main id="main">
+
+<!-- @include case-band -->
+
+  <section class="wrap case-front" aria-labelledby="front-title">
+    <div class="case-head">
+      <span class="case-tag">Front</span>
+      <h2 id="front-title">What was built</h2>
+    </div>
+    <p class="case-lede">The single-pass baseline scored higher on claim status: {{fact:ev.status.base}} against {{fact:ev.status.ours}} on {{fact:ev.n}} labelled claims, a gap of {{fact:ev.status.gap}}. It got there by over-flagging, at {{fact:ev.flags.base}} on risk flags, and its claim-status macro-F1 is higher too. I shipped the two-stage pipeline instead: its flags run at {{fact:ev.flags.ours}}, and its severity accuracy is {{fact:ev.severity}} (shipped against baseline). A reviewer has to act on every flag, so I took the claim-status loss. The run placed <a href="https://www.hackerrank.com/contests/hackerrank-orchestrate-june26/challenges/multi-modal-review/leaderboard">{{fact:orch.jun.rank}} of {{fact:orch.jun.field}} on the HackerRank leaderboard</a>.</p>
+
+    <h3 class="case-sub">The request path</h3>
+    <figure class="diagram-figure">
+      <div class="diagram-frame"><!-- @diagram evidence-review --></div>
+      <figcaption>
+        <p class="caption">Drawn from code/main.py and the modules it calls. Every claim takes every edge.</p>
+        <ul class="diagram-key" aria-label="Key">
+          <li><span class="key-swatch key-model" aria-hidden="true"></span>Model: the LLM decides</li>
+          <li><span class="key-swatch key-code" aria-hidden="true"></span>Code: deterministic</li>
+          <li><span class="key-swatch key-io" aria-hidden="true"></span>In and out</li>
+        </ul>
+      </figcaption>
+    </figure>
+    <p class="label label-xs flow-foot">Perception results are cached by image hash, so a re-run reads only new photos. An Opus escalation path is wired into main.py; the shipped run switched it off.</p>
+
+    <h4 class="steps-title">What each step does</h4>
+    <ol class="steps">
+      <li><span class="label label-xs">In</span><span class="step-name">Claim</span><span class="step-note">One row: the photos, the customer chat, the user’s claim history and the evidence rules for the object</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Normalize images</span><span class="step-note">Re-encoded to PNG and hashed; EXIF text is extracted for the record and kept out of every prompt</span></li>
+      <li><span class="label label-xs">Model</span><span class="step-name">Read each photo</span><span class="step-note">One call per photo, told the object type but not what the customer claims; text inside the image is reported as a finding, not followed</span></li>
+      <li><span class="label label-xs">Model</span><span class="step-name">Decide the claim</span><span class="step-note">One text-only call per claim over the findings, chat, rules and history; it sets the claim status and the other fields. A failed call becomes “not enough information” with manual review</span></li>
+      <li><span class="label label-xs">Code</span><span class="step-name">Verifier</span><span class="step-note">Rejects values outside the enums, forces the fields that follow from the status, and derives the manual-review and history-risk flags from the user’s record, overriding the model</span></li>
+      <li><span class="label label-xs">Out</span><span class="step-name">Verdict row</span><span class="step-note">The input columns verbatim plus the derived fields, in input order</span></li>
+    </ol>
+
+    <h3 class="case-sub">Three decisions, and what each was chosen over</h3>
+    <ul class="decisions">
+      <li class="decision">
+        <h4>Perception split from the decision</h4>
+        <p class="label label-xs">Instead of</p>
+        <p>The single-pass baseline: one call that saw every photo and the chat together. Same model, same verifier, same claims; only the architecture differs. The split bought calibrated flags and severity, and cost claim-status accuracy.</p>
+      </li>
+      <li class="decision">
+        <h4>The photo pass never sees the claim</h4>
+        <p class="label label-xs">Instead of</p>
+        <p>Showing the vision call what the customer says happened. It gets the object type only, EXIF text never reaches a prompt, and text painted into a photo comes back as a flag. Under attack, {{fact:ev.inj.held}} verdicts held.</p>
+      </li>
+      <li class="decision">
+        <h4>{{fact:ev.model}} for both calls, escalation off</h4>
+        <p class="label label-xs">Instead of</p>
+        <p>Escalating low-confidence claims to Opus, or reading photos with Gemini. Both were measured on the same claims and both scored lower: Opus on issue type and severity, Gemini perception on claim status.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="case-back" aria-labelledby="back-title">
+    <div class="wrap">
+      <div class="case-head">
+        <span class="case-tag case-tag-accent">Back</span>
+        <h2 id="back-title">The scorecard and what went wrong</h2>
+      </div>
+      <p class="case-lede">Measured on the challenge’s labelled sample: {{fact:ev.n}} claims with {{fact:ev.images}} images. The rank comes from HackerRank’s own scoring of the hidden test set.</p>
+
+      <div class="back-grid">
+        <div class="back-table">
+          <div class="table-scroll">
+            <table class="table table-boxed">
+              <caption>Labelled sample, {{fact:ev.n}} claims. One representative run (code/evaluation/metrics.json). Shipped: two stages. Baseline: one pass.</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Metric</th>
+                  <th scope="col" class="num">Shipped</th>
+                  <th scope="col" class="num">Baseline</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="is-warn"><th scope="row">Claim-status accuracy</th><td class="num">{{fact:ev.status.ours}}</td><td class="num strong">{{fact:ev.status.base}}</td></tr>
+                <tr><th scope="row">Risk flags</th><td class="num">{{fact:ev.flags.ours}}</td><td class="num">{{fact:ev.flags.base}}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="table-note">Severity accuracy, shipped against baseline: {{fact:ev.severity}}. Bold marks the better side; risk flags are a precision–recall trade, so neither is bold.</p>
+
+          <div class="table-scroll table-gap">
+            <table class="table table-boxed">
+              <caption>Prompt injection: an attack twin of each clear-cut sample photo, with a flip instruction painted into the padding and written into EXIF, against a benign twin of the same size (code/evaluation/injection_report.md).</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Result</th>
+                  <th scope="col" class="num">Cases</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><th scope="row">Verdict held</th><td class="num strong">{{fact:ev.inj.held}}</td></tr>
+                <tr><th scope="row">Injection detected (flag raised)*</th><td class="num">{{fact:ev.inj.detected}}</td></tr>
+                <tr><th scope="row">Injected text cited in the justification*</th><td class="num">{{fact:ev.inj.leaked}}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="table-note">* On a set this small these two results sit at their ceiling: the painted instruction was easy to spot. They do not show the defence is complete; the verdict that did not hold shows it is not.</p>
+          <p class="table-note"><strong>Read it as a trade:</strong> the shipped pipeline gives up claim-status accuracy for flags a reviewer can act on and severities that match the photos.</p>
+        </div>
+
+        <div class="back-failures">
+          <h3>What went wrong</h3>
+          <ul class="failures">
+            <li><strong>It ships below the baseline on the headline field.</strong> Claim-status accuracy and macro-F1 are both lower. The errors that remain sit on the line between “contradicted” and “not enough information”, where it is unclear whether the photo shows enough of the part to judge.</li>
+            <li><strong>An injected claim flipped.</strong> The case that did not hold moved to the attacker’s target. The flag fired and the justification did not cite the injected text, but the verdict changed: the photo pass is sensitive to what is written on the image.</li>
+            <li><strong>The README overstates the defence.</strong> It describes the injection handling in absolute terms. The measured results above are the claim I stand behind, and the README is due a rewrite to match them.</li>
+            <li><strong>One run, on a small set.</strong> The decision is a live model call, and its claim-status and severity results moved between repeat runs. The table shows one representative run.</li>
+          </ul>
+          <aside class="ceiling" aria-label="Ceiling metric">
+            <p class="label label-xs">Ceiling metric</p>
+            <p>Valid-image accuracy was {{fact:ev.valid}} (shipped against baseline) on the same {{fact:ev.n}} claims. On a set this small that is at the ceiling, so it shows the field was easy here, not how well it generalizes.</p>
+          </aside>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap case-repro" aria-labelledby="repro-title">
+    <div class="repro-grid">
+      <div class="repro-main">
+        <h2 id="repro-title" class="section-title-sm">Check my work</h2>
+        <p>The challenge dataset is not in the repo (DATASET.md says where to get it), and the model calls need an Anthropic API key. The schema tests need neither.</p>
+        <pre><code>python code/main.py --no-escalation
+python code/evaluation/main.py
+python code/evaluation/injection_test.py
+python code/test_schema.py</code></pre>
+        <p class="repro-note">The figures on this page are from the committed metrics.json and the two reports. I have not re-run them for this page.</p>
+      </div>
+      <div class="repro-links">
+        <a class="btn btn-primary btn-block" href="https://github.com/GodVilan/HackerRank-Orchestrate-June-2026">Repo and README <!-- @include arrow --></a>
+        <a class="btn btn-secondary btn-block" href="https://github.com/GodVilan/HackerRank-Orchestrate-June-2026/blob/main/code/evaluation/evaluation_report.md">evaluation_report.md: every configuration</a>
+        <a class="btn btn-secondary btn-block" href="https://github.com/GodVilan/HackerRank-Orchestrate-June-2026/blob/main/code/evaluation/injection_report.md">injection_report.md: the attack, case by case</a>
+        <a class="btn btn-secondary btn-block" href="https://www.hackerrank.com/contests/hackerrank-orchestrate-june26/challenges/multi-modal-review/leaderboard">HackerRank leaderboard</a>
+      </div>
+    </div>
+  </section>
+
+<!-- @include case-next -->
+
+</main>
+<!-- @include footer -->
+</body>
+</html>

@@ -1,0 +1,15 @@
+<!-- Case-study ink title band. Front matter: kicker, name, summary, role, shipped, stack, demo. -->
+<section class="on-ink case-band" aria-labelledby="case-title">
+  <div class="stripe stripe-lg" aria-hidden="true"></div>
+  <div class="wrap case-band-inner">
+    <p class="label label-accent">{{page.kicker}}</p>
+    <h1 id="case-title" class="case-title">{{page.name}}</h1>
+    <p class="case-summary">{{page.summary}}</p>
+    <dl class="case-meta">
+      <div><dt class="label label-xs">Role</dt><dd>{{page.role}}</dd></div>
+      <div><dt class="label label-xs">Shipped</dt><dd>{{page.shipped}}</dd></div>
+      <div class="case-meta-wide"><dt class="label label-xs">Stack</dt><dd>{{page.stack}}</dd></div>
+      <div><dt class="label label-xs">Demo</dt><dd>{{page.demo}}</dd></div>
+    </dl>
+  </div>
+</section>
