@@ -20,7 +20,8 @@ first paint, motion with no purpose).
    loaded from 'self' (the CSP stays `script-src 'self'`). Animations live in site.css, inside
    `@media (prefers-reduced-motion: no-preference)`.
 6. **Budgets.** Lighthouse mobile performance at least 95 on `/` and every case study, CLS 0,
-   axe 0 violations, and every control reachable and usable by keyboard.
+   axe 0 violations at 1440 and 375px (`npm run a11y`), and every control reachable and usable by
+   keyboard.
 7. **Looping motion must be pausable** (WCAG 2.2.2). It has a visible Pause/Play button, runs only
    while on screen and while the tab is visible, and is off under reduced motion.
 
@@ -65,14 +66,13 @@ first paint, motion with no purpose).
 > gzipped).
 > 1. **Trace buttons:** above each diagram, a group of real `<button>`s, one per trace plus
 >    "Clear". The buttons are created by JS, so they don't exist without JS.
->    - Selecting a trace dims every other node and edge.
->    - It draws the path edge by edge (about 250 ms per edge, stroke-dashoffset) and shows the
->      current step's note in a live region (`aria-live="polite"`).
->    - Under reduced motion, the whole path highlights at once.
+>    - Selecting a trace dims every other node and edge and highlights its whole path at once
+>      (no drawing in D2; the edge-by-edge draw is D3).
+>    - A live region (`aria-live="polite"`) states the run: source item, label, steps, outcome.
 >    - `aria-pressed` reflects the selected trace.
 > 2. **Step details:** hovering a node, focusing it (nodes become focusable with tabindex 0 and an
 >    accessible name), or tapping it shows a small popover: what the step does, and `file ·
->    function` as a link to the line on GitHub if the repo is public. Escape and an outside tap
+>    function` (as text; pinned GitHub links are in the Backlog). Escape and an outside tap
 >    close it. It never covers the node itself, and it stays inside the viewport at 320px.
 > 3. Both SVG orientations work, and switching width keeps the selected trace.
 > 4. Test with keyboard only, on touch emulation at 375px, with reduced motion, and with JS off.
@@ -85,10 +85,13 @@ first paint, motion with no purpose).
 >    shut (a rotate of about 12° to 0°, 180 ms), staggered 80 ms apart. Once per page load.
 > 2. **Diagrams:** when a diagram first enters the viewport, its main path draws once (about
 >    1.2 s total). Every label is visible from the start; only the lines draw.
-> 3. **Rules:** content is visible before JS runs (no hidden start state in CSS). The motion
+> 3. **Trace draw (moved from D2):** selecting a trace draws its path edge by edge (about 250 ms
+>    per edge, stroke-dashoffset), and the live region follows the current step's note. Under
+>    reduced motion there is no drawing: the whole path highlights at once, as in D2.
+> 4. **Rules:** content is visible before JS runs (no hidden start state in CSS). The motion
 >    plays once and never re-runs on scroll. Under reduced motion there is none. No CLS.
 >    Lighthouse stays within budget.
-> 4. Rebuild and check, then stop.
+> 5. Rebuild and check, then stop.
 
 ## D4 — Looping motion (scoped)
 
@@ -104,3 +107,14 @@ first paint, motion with no purpose).
 > 3. **No hero animation.** It would compete with the headline, delay the first paint and hurt
 >    readability. If Srikanth wants one later, it gets its own proposal.
 > 4. Lighthouse, axe and CLS budgets hold. Rebuild and check, then stop.
+
+---
+
+## Backlog
+
+- **Pinned file links in step popovers** (from D2.2, deferred 2026-11-27). Show `file · fn` as a
+  link to the file (or the line) on GitHub at a pinned 40-hex commit sha, for public repos only.
+  Needs a sourced `url` on each non-io node in `content/diagrams/*.json`, validated like trace
+  source URLs (`PINNED_RE` in scripts/traces.mjs: pinned sha, ends in the node's `file`; a `#L`
+  anchor only from the file at that sha), carried in the diagram-data block, rendered by site.js.
+  Not started.

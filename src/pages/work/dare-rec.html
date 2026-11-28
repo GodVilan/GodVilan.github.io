@@ -56,6 +56,8 @@ next_name: Scholium
       <li><span class="label label-xs">Code</span><span class="step-name">Evaluate</span><span class="step-note">NDCG@10, recall, ILD@10 (genre dissimilarity within a list), coverage and novelty on the held-out ratings</span></li>
     </ol>
 
+    <!-- @runs dare-rec -->
+
     <h3 class="case-sub">Three decisions, and what they replaced</h3>
     <ul class="decisions">
       <li class="decision">
@@ -86,7 +88,7 @@ next_name: Scholium
 
       <div class="back-grid">
         <div class="back-table">
-          <div class="table-scroll">
+          <div class="table-scroll" tabindex="0" role="region" aria-label="DARE-Rec ranking results table">
             <table class="table table-boxed">
               <caption>NDCG@10 on MovieLens-1M, random per-user holdout, one run. Figures from the repo’s README; no result file from the run is committed.</caption>
               <thead>
@@ -127,7 +129,7 @@ next_name: Scholium
       <div class="repro-main">
         <h2 id="repro-title" class="section-title-sm">Check my work</h2>
         <p>MovieLens-1M is in the repo (ml-1m/). LightGCN trains much faster on a GPU. The flag below skips the simulated A/B test.</p>
-        <pre><code>pip install -r requirements.txt
+        <pre tabindex="0" role="region" aria-label="Commands to check my work"><code>pip install -r requirements.txt
 python src/run_experiment.py --data_dir ml-1m/ --skip_ab
 pytest tests</code></pre>
         <p class="repro-note">The run writes results.json; I have not re-run it for this page, so the figures above are the README’s.</p>

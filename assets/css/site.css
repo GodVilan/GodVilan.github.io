@@ -272,6 +272,9 @@ a:hover { color: var(--accent-text); }
 /* ---------- Tables ---------- */
 
 .table-scroll { max-width: 100%; overflow-x: auto; }
+/* Scroll boxes (.table-scroll, pre) are focusable regions so keyboard users can scroll them
+   (axe scrollable-region-focusable); the ring sits outside the box on paper. */
+.table-scroll:focus-visible, pre:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; box-shadow: 0 0 0 3px var(--paper); }
 
 .table {
   width: 100%;
@@ -774,6 +777,24 @@ pre code { font-size: inherit; }
   .step-note { grid-column: 2; font-size: 15px; }
 }
 
+/* Recorded runs (scripts/traces.mjs): the no-JS text version of each trace through the diagram.
+   Each run's steps reuse the step-list rows. */
+.runs-intro, .runs-none, .runs-note { max-width: 780px; font-size: 15px; color: var(--ink-2); }
+.runs-note { margin-top: 20px; }
+.runs-note code { overflow-wrap: anywhere; }
+.runs-list { margin-top: 20px; display: grid; gap: 32px; }
+.run { min-width: 0; padding-top: 14px; border-top: 3px solid var(--ink); }
+.run-label { font-size: 17px; line-height: 1.35; }
+.run-meta { margin-top: 10px; display: grid; gap: 6px; font-size: 15px; color: var(--ink-2); }
+.run-meta > div { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 2px 16px; align-items: baseline; }
+.run-meta dd { margin: 0; min-width: 0; }
+.run-meta code, .run-more code { overflow-wrap: anywhere; }
+.run-more { margin-top: 4px; display: grid; gap: 2px; font-size: 14px; }
+.run-steps { margin-top: 14px; }
+@media (max-width: 599px) {
+  .run-meta > div { grid-template-columns: minmax(0, 1fr); }
+}
+
 .decisions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 20px; }
 .decision { min-width: 0; padding-top: 16px; border-top: 3px solid var(--ink); }
 .decision h4 { font-size: 17px; line-height: 1.35; }
@@ -856,6 +877,58 @@ pre code { font-size: inherit; }
   .not-found { padding-block: 56px 64px; }
   .not-found-lede { font-size: 17px; }
 }
+
+/* ---------- Diagram controls (assets/js/site.js, DYNAMIC.md D2) ----------
+   Everything here styles elements site.js creates or classes it sets. Nothing is hidden by default
+   and nothing moves: a selected trace shows its whole path at once. */
+.trace-bar { margin: 4px 0 20px; }
+.trace-btns { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
+.trace-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: var(--rule);
+  background: var(--card);
+  color: var(--ink);
+  font: 600 15px/1.3 var(--font-body);
+  text-align: left;
+  cursor: pointer;
+}
+.trace-btn:hover { background: var(--paper); }
+.trace-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); --focus-gap: var(--paper); }
+.trace-clear { background: transparent; }
+.trace-status { margin-top: 10px; max-width: 780px; font-size: 15px; color: var(--ink-2); }
+.trace-status:empty { display: none; }
+
+/* Nodes as buttons. The ring replaces the outline (an SVG <g> outline is its whole hit area). */
+.diagram.is-live .dg-node { cursor: pointer; }
+.diagram .dg-node:focus-visible { outline: none; box-shadow: none; }
+.diagram .dg-node:focus-visible .dg-ring { stroke: var(--focus); stroke-width: 3px; }
+/* A selected trace: its nodes and edges heavier, the rest faded. Faded node text switches to ink
+   so it keeps >= 4.5:1 on the faded box. */
+.trace-on .dg-edge { opacity: 0.25; }
+.trace-on .dg-edge.on { opacity: 1; stroke-width: 3px; }
+.trace-on .dg-node.on .dg-box { stroke-width: 3px; }
+.trace-on .dg-node:not(.on) .dg-box { opacity: 0.35; }
+.trace-on .dg-node[data-kind="code"]:not(.on) text { fill: var(--ink); }
+
+main { position: relative; } /* the step popover's containing block */
+.step-pop {
+  position: absolute;
+  z-index: 4; /* under the sticky header (5) */
+  max-width: calc(100vw - 24px);
+  padding: 14px 16px 16px;
+  background: var(--card);
+  border: var(--rule);
+  box-shadow: 4px 4px 0 var(--ink);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--ink-2);
+}
+.step-pop-name { margin-top: 2px; font-weight: 700; color: var(--ink); }
+.step-pop-what { margin-top: 4px; }
+.step-pop-code { margin-top: 8px; font-size: 13px; }
+.step-pop code { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.step-pop-run { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); display: grid; gap: 4px; }
 
 /* ---------- Motion ---------- */
 

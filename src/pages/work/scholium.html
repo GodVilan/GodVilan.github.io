@@ -84,6 +84,9 @@ next_name: Multi-Modal Evidence Review
       <li><span class="label label-xs">Code</span><span class="step-name">Finalize</span><span class="step-note">One exit and one response shape for answers, refusals and truncations</span></li>
     </ol>
 
+    <!-- @runs scholium -->
+    <p class="runs-note">In the pinned run, {{fact:sch.fastpath}} questions skipped the classifier via the keyword fast path.</p>
+
     <h3 class="case-sub">Three decisions, and what they replaced</h3>
     <ul class="decisions">
       <li class="decision">
@@ -114,7 +117,7 @@ next_name: Multi-Modal Evidence Review
 
       <div class="back-grid">
         <div class="back-table">
-          <div class="table-scroll">
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Scholium eval scorecard table">
             <table class="table table-boxed">
               <caption>Eval set: {{fact:sch.eval.items}} items, sha de699d68. v3 columns are the unpinned Phase 4 runs (r1 / r2 / r3). v2.1 was not re-run, so its variance is unmeasured.</caption>
               <thead>
@@ -161,7 +164,7 @@ next_name: Multi-Modal Evidence Review
       <div class="repro-main">
         <h2 id="repro-title" class="section-title-sm">Check my work</h2>
         <p>{{fact:sch.tests}} tests collected. The scorecard on this page regenerates from the repo:</p>
-        <pre><code>make verify-dataset
+        <pre tabindex="0" role="region" aria-label="Commands to check my work"><code>make verify-dataset
 make metrics-compare
 make metrics-spread
 make gate</code></pre>

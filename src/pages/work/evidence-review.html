@@ -56,6 +56,9 @@ next_name: MedsGuard
       <li><span class="label label-xs">Out</span><span class="step-name">Verdict row</span><span class="step-note">The input columns verbatim plus the derived fields, in input order</span></li>
     </ol>
 
+    <!-- @runs evidence-review -->
+    <p class="runs-note">Verifier repairs are recorded only as totals ({{fact:ev.verifier.repaired}} rows), so no single repaired claim is shown.</p>
+
     <h3 class="case-sub">Three decisions, and what each was chosen over</h3>
     <ul class="decisions">
       <li class="decision">
@@ -86,7 +89,7 @@ next_name: MedsGuard
 
       <div class="back-grid">
         <div class="back-table">
-          <div class="table-scroll">
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Labelled-sample results table">
             <table class="table table-boxed">
               <caption>Labelled sample, {{fact:ev.n}} claims. One representative run (code/evaluation/metrics.json). Shipped: two stages. Baseline: one pass.</caption>
               <thead>
@@ -104,7 +107,7 @@ next_name: MedsGuard
           </div>
           <p class="table-note">Severity accuracy, shipped against baseline: {{fact:ev.severity}}. Bold marks the better side; risk flags are a precision–recall trade, so neither is bold.</p>
 
-          <div class="table-scroll table-gap">
+          <div class="table-scroll table-gap" tabindex="0" role="region" aria-label="Prompt-injection twin results table">
             <table class="table table-boxed">
               <caption>Prompt injection: an attack twin of each clear-cut sample photo, with a flip instruction painted into the padding and written into EXIF, against a benign twin of the same size (code/evaluation/injection_report.md).</caption>
               <thead>
@@ -146,7 +149,7 @@ next_name: MedsGuard
       <div class="repro-main">
         <h2 id="repro-title" class="section-title-sm">Check my work</h2>
         <p>The challenge dataset is not in the repo (DATASET.md says where to get it), and the model calls need an Anthropic API key. The schema tests need neither.</p>
-        <pre><code>python code/main.py --no-escalation
+        <pre tabindex="0" role="region" aria-label="Commands to check my work"><code>python code/main.py --no-escalation
 python code/evaluation/main.py
 python code/evaluation/injection_test.py
 python code/test_schema.py</code></pre>

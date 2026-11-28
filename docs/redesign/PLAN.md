@@ -306,7 +306,8 @@ variable. In the Anthropic Console, revoke that key if nothing else uses it.
 > 2. Run Lighthouse via npx (no new dependency) on the homepage and /work/scholium against the
 >    local server, mobile preset. Targets: Performance, Accessibility, Best Practices and SEO all
 >    ≥95. Fix what's below.
-> 3. Run axe via npx on every page. Fix every serious or critical issue.
+> 3. Run axe via npx on every page. Fix every serious or critical issue. (Since D2:
+>    `npm run a11y`, every page at 1440 and 375px.)
 > 4. Check every page at 320, 375, 768, 1024, 1280 and 1440 px for horizontal overflow and
 >    clipped text.
 > 5. With JavaScript disabled, every page reads and every link works.

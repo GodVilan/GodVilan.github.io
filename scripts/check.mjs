@@ -4,11 +4,16 @@
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, dirname, relative, sep, posix as pp } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+import { validateTraces, nodeDetailErrors, diagramData } from './traces.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 const ORIGIN = 'https://srikanthreddynandireddy.me';
 const MAX_PAGE_BYTES = 200 * 1024;
+// D2 (CLAUDE.md §4): the one script, deferred, from 'self', under 10 KB gzipped.
+const SITE_JS = '/assets/js/site.js';
+const MAX_JS_GZIP = 10 * 1024;
 
 // CLAUDE.md §3: banned words in our prose (stems cover -ly / -ness / -ing forms).
 const BANNED = [
@@ -195,6 +200,79 @@ function checkMeta(rel, html, title, desc, canon) {
   if (rel.startsWith('work/') && !types.includes('CreativeWork')) err(rel, 'case study needs a JSON-LD CreativeWork');
 }
 
+// ---- D1 (DYNAMIC.md): traces and node details. For each page: inline scripts are data only; a
+// page with diagrams has exactly one diagram-data block that matches content/ exactly; every
+// diagram's content files are valid (node file/fn, trace nodes, edges, sources); and its
+// "Recorded runs" list shows every trace (label, source file and item, outcome, steps in order).
+const jsonStrings = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(jsonStrings) : []);
+const textNorm = (s) => decode(String(s).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().toLowerCase();
+function checkTraces(rel, html, slugs) {
+  for (const m of html.matchAll(/<script\b([^>]*)>/gi)) {
+    const type = (m[1].match(/\stype\s*=\s*"([^"]*)"/i) || [])[1];
+    if (!/\ssrc\s*=/i.test(m[1]) && !['application/json', 'application/ld+json'].includes(type)) err(rel, `inline <script${m[1]}> is not a data block (CSP: script-src 'self'; scripts load from files)`);
+  }
+  // External scripts: only site.js, deferred; a page with a diagram loads it once.
+  const srcs = [...html.matchAll(/<script\b([^>]*)\ssrc\s*=\s*"([^"]*)"([^>]*)>/gi)];
+  for (const [, pre, src, post] of srcs) {
+    if (src !== SITE_JS) err(rel, `<script src="${src}">: the only script allowed is ${SITE_JS}`);
+    else if (!/\sdefer\b/i.test(pre + ' ' + post)) err(rel, `${SITE_JS} must load with defer`);
+  }
+  if (slugs.length && srcs.filter((m) => m[2] === SITE_JS).length !== 1) err(rel, `has a diagram, so it must load ${SITE_JS} exactly once (has ${srcs.filter((m) => m[2] === SITE_JS).length})`);
+  const blocks = [...html.matchAll(/<script\b([^>]*)\bid="diagram-data"([^>]*)>([\s\S]*?)<\/script>/gi)];
+  if (!slugs.length) { if (blocks.length) err(rel, 'has a diagram-data block but no diagram'); return; }
+  if (blocks.length !== 1) { err(rel, `needs exactly one <script id="diagram-data"> (has ${blocks.length})`); return; }
+  const [, pre, post, body] = blocks[0];
+  if (!/\stype="application\/json"/.test(pre + post) || /\ssrc\s*=/i.test(pre + post)) err(rel, 'diagram-data must be <script type="application/json"> with no src');
+  if (/<\/?script/i.test(body)) err(rel, 'diagram-data contains a raw "<script" or "</script" (escape "<")');
+  let data;
+  try { data = JSON.parse(body); } catch (e) { err(rel, `diagram-data does not parse: ${e.message}`); return; }
+  const prose = jsonStrings(data).join(' \n ');
+  for (const re of BANNED) { const m = re.exec(prose); if (m) err(rel, `banned word "${m[0]}" in diagram-data: "${snippet(prose, m.index, m[0].length)}"`); }
+  for (const slug of Object.keys(data.diagrams ?? {})) if (!slugs.includes(slug)) err(rel, `diagram-data has "${slug}", which the page does not draw`);
+  for (const slug of slugs) {
+    const where = `content/traces/${slug}.json`;
+    let spec, traces;
+    try { spec = JSON.parse(readFileSync(join(ROOT, 'content', 'diagrams', `${slug}.json`), 'utf8')); } catch (e) { err(`content/diagrams/${slug}.json`, e.message); continue; }
+    try { traces = JSON.parse(readFileSync(join(ROOT, where), 'utf8')); } catch (e) { err(where, existsSync(join(ROOT, where)) ? e.message : 'missing: every diagram needs a traces file'); continue; }
+    for (const m of nodeDetailErrors(spec)) err(`content/diagrams/${slug}.json`, m);
+    const bad = validateTraces(spec, traces);
+    for (const m of bad) err(where, m);
+    if (bad.length) continue;
+    const got = data.diagrams?.[slug];
+    if (!got) { err(rel, `diagram-data has no entry for "${slug}"`); continue; }
+    for (const [id, n] of Object.entries(got.nodes ?? {})) if (n.kind !== 'io' && (!n.file || !n.fn)) err(rel, `diagram-data: node "${slug}/${id}" has no file or fn`);
+    if (JSON.stringify(got) !== JSON.stringify(diagramData(spec, traces))) err(rel, `diagram-data for "${slug}" differs from content/diagrams and ${where} (stale build?)`);
+
+    // The no-JS list.
+    const sec = html.match(new RegExp(`<section class="runs" aria-labelledby="runs-${slug}">([\\s\\S]*?)</section>`));
+    if (!sec) { err(rel, `diagram "${slug}" has no "Recorded runs" section (id runs-${slug})`); continue; }
+    if (!traces.traces.length) {
+      if (!textNorm(sec[1]).includes(textNorm(traces.none))) err(rel, `"${slug}" has no traces, and the page does not say why (the "none" text)`);
+      continue;
+    }
+    const runs = sec[1].split(/(?=<li class="run" )/).slice(1);
+    const shown = runs.map((r) => (r.match(/^<li class="run" id="run-[^"]*" data-trace="([^"]*)"/) || [])[1]);
+    const want = traces.traces.map((t) => t.id);
+    if (shown.join() !== want.join()) { err(rel, `"${slug}" Recorded runs shows [${shown.join(', ')}], traces file has [${want.join(', ')}]`); continue; }
+    const label = Object.fromEntries(spec.nodes.map((n) => [n.id, n.label]));
+    traces.traces.forEach((t, i) => {
+      const r = runs[i];
+      const meta = textNorm(r.split('<ol class="steps run-steps"')[0]);
+      for (const [what, v] of [['label', t.label], ['source file', t.source.file], ['source item', t.source.item], ['outcome', t.outcome]]) {
+        if (!meta.includes(textNorm(v))) err(rel, `"${slug}" run "${t.id}" does not show its ${what}: "${v}"`);
+      }
+      const ol = r.match(/<ol class="steps run-steps"[^>]*>([\s\S]*?)<\/ol>/);
+      const items = ol ? [...ol[1].matchAll(/<li data-node="([^"]*)">([\s\S]*?)<\/li>/g)] : [];
+      if (items.length !== t.steps.length) { err(rel, `"${slug}" run "${t.id}" lists ${items.length} steps, the trace has ${t.steps.length}`); return; }
+      t.steps.forEach((s, k) => {
+        const [, node, li] = items[k];
+        const txt = textNorm(li);
+        if (node !== s.node || !txt.includes(textNorm(label[s.node])) || !txt.includes(textNorm(s.note))) err(rel, `"${slug}" run "${t.id}", step ${k + 1} does not show ${s.node} and its note`);
+      });
+    });
+  }
+}
+
 // ---- pages: structure, links, weight
 let linksChecked = 0;
 let externalSkipped = 0;
@@ -244,9 +322,15 @@ for (const rel of htmlFiles) {
       }
     }
   }
+  checkTraces(rel, html, [...new Set(diagrams.map((d) => d[1]))]);
   // The latin font subset has no arrows: links and buttons use the SVG in src/partials/arrow.html.
   for (const m of html.matchAll(/<(a|button)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
     if (/[←→]|&(larr|rarr);/.test(m[2])) err(rel, `text arrow inside <${m[1]}> at line ${lineOf(html, m.index)}; use <!-- @include arrow -->`);
+  }
+  // Scroll boxes must be keyboard-scrollable, named regions (axe scrollable-region-focusable).
+  for (const m of html.matchAll(/<(div\b[^>]*\bclass="table-scroll[^"]*"[^>]*|pre\b[^>]*)>/gi)) {
+    const tag = m[1];
+    if (!/\stabindex="0"/.test(tag) || !/\srole="region"/.test(tag) || !/\saria-label="[^"]*\S[^"]*"/.test(tag)) err(rel, `scroll box <${tag.slice(0, 60)}> at line ${lineOf(html, m.index)} needs tabindex="0", role="region" and an aria-label naming what it holds`);
   }
   for (const m of html.matchAll(/<img\b[^>]*>/gi)) {
     if (!/\salt\s*=/i.test(m[0])) err(rel, `<img> without alt at line ${lineOf(html, m.index)}: ${m[0].slice(0, 80)}`);
@@ -309,6 +393,15 @@ if (!files.includes('sitemap.xml')) err('sitemap.xml', 'missing');
 
 for (const [link, pages] of missingFrags) warn(pages.length === htmlFiles.length ? 'every page' : pages.join(', '), `link ${link}`);
 
+// ---- the script budget
+const jsRel = SITE_JS.slice(1);
+let jsGzip = 0;
+if (!files.includes(jsRel)) { if (htmlFiles.some((f) => read(f).includes(SITE_JS))) err(jsRel, 'missing'); }
+else {
+  jsGzip = gzipSync(readFileSync(join(DIST, jsRel)), { level: 9 }).length;
+  if (jsGzip > MAX_JS_GZIP) err(jsRel, `is ${jsGzip} bytes gzipped (limit ${MAX_JS_GZIP})`);
+}
+
 // ---- stylesheets: url() references
 for (const rel of files.filter((f) => f.endsWith('.css'))) {
   const css = read(rel);
@@ -327,6 +420,7 @@ line('pages', `${htmlFiles.length}  (${htmlFiles.join(', ')})`);
 line('links', `${linksChecked} internal checked, ${externalSkipped} external/mailto skipped`);
 line('facts', `${usedBy.size} used (${factCount.verified} verified, ${factCount.unverified} unverified, ${factCount.todo} todo) of ${Object.keys(facts).length} in facts.json`);
 line('weight', `heaviest ${heaviest.rel} at ${kb(heaviest.bytes)} incl. CSS/JS (limit ${kb(MAX_PAGE_BYTES)})`);
+line('script', jsGzip ? `${SITE_JS} ${jsGzip} B gzipped (limit ${MAX_JS_GZIP})` : 'none');
 line('scanned', `${textFiles.length} text file(s) for placeholders and banned words`);
 for (const w of warnings) console.log(`  ! ${w}`);
 for (const e of errors) console.error(`  ✗ ${e}`);

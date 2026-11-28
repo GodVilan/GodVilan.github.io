@@ -5,7 +5,8 @@
 //               lines at the rows listed in `breaks`; CSS shows one of the two
 //
 // Spec: { title, summary?, breaks?: [row, ...], horizontal?: false (top-down only, every width),
-//         nodes: [{id, label, sub?, kind: model|code|store|io, col, row}],
+//         nodes: [{id, label, sub?, kind: model|code|store|io, col, row, file, fn}],
+//         (file and fn, the code that runs the step, are required on every node but io terminals),
 //         edges: [{from, to, label?, conditional: bool, side?: left|right, lane?: n, tone?: "refusal"}] }
 // Routing, top-down (left-to-right in brackets):
 //   self-loop                    right side of the node   [on top]
@@ -17,8 +18,11 @@
 //   (h only) other cross-line    a track in the channel between the two lines
 // Edges sharing side + lane + target (or the same channel target) share one line and one label.
 // Presentation attributes only (CSP style-src 'self'), no animation, role="img", and a <desc>
-// generated from the edges so it names every branch. The h layout must keep node labels at
+// generated from the edges so it names every branch. Hooks for site.js (D2): each node is
+// g.dg-node[data-node] (with .dg-hit, .dg-ring, .dg-box), each edge path.dg-edge[data-edge="from>to"]. The h layout must keep node labels at
 // >= 14px in the 1136px content column, or the build fails and asks for another break.
+
+import { nodeDetailErrors } from './traces.mjs';
 
 const C = { paper: '#F3F0E9', ink: '#111111', ink2: '#2A2824', muted: '#5A5650', mutedDark: '#A8A39A', onInk: '#D9D4C9', card: '#FFFFFF', accent: '#C8371D', accentText: '#B3301A' };
 const SANS = "'Instrument Sans', system-ui, sans-serif";
@@ -63,6 +67,7 @@ function validate(spec) {
     ids.add(n.id);
     cells.add(`${n.col},${n.row}`);
   }
+  errors.push(...nodeDetailErrors(spec));
   for (const e of edges) {
     if (!ids.has(e.from) || !ids.has(e.to)) errors.push(`edge ${e.from} -> ${e.to} names an unknown node`);
     if (typeof e.conditional !== 'boolean') errors.push(`edge ${e.from} -> ${e.to} needs "conditional": true|false`);
@@ -71,13 +76,18 @@ function validate(spec) {
   return errors;
 }
 
-function nodeSvg(n, g) {
+// `half`: half the row pitch, so each node's transparent hit area (.dg-hit) spans its whole row
+// band and stays >= 44px tall at 320px; .dg-ring is its focus ring, drawn by site.css only.
+function nodeSvg(n, g, half) {
   const dark = n.kind === 'code';
   const fill = { model: C.card, code: C.ink, store: C.card, io: C.paper }[n.kind];
   const dash = n.kind === 'store' ? ' stroke-dasharray="5 4"' : '';
   const rx = n.kind === 'io' ? ` rx="${n.h / 2}"` : '';
-  const out = [`<g data-label="${esc(n.label)}">`,
-    `<rect x="${n.x}" y="${n.y}" width="${g.w}" height="${n.h}" fill="${fill}" stroke="${C.ink}" stroke-width="1.5"${dash}${rx}/>`];
+  const ringRx = n.kind === 'io' ? ` rx="${n.h / 2 + 6}"` : '';
+  const out = [`<g class="dg-node" data-node="${esc(n.id)}" data-kind="${n.kind}" data-label="${esc(n.label)}">`,
+    `<rect class="dg-hit" x="${n.x}" y="${n.cy - half}" width="${g.w}" height="${2 * half}" fill="transparent"/>`,
+    `<rect class="dg-ring" x="${n.x - 6}" y="${n.y - 6}" width="${g.w + 12}" height="${n.h + 12}" fill="none" stroke="none"${ringRx}/>`,
+    `<rect class="dg-box" x="${n.x}" y="${n.y}" width="${g.w}" height="${n.h}" fill="${fill}" stroke="${C.ink}" stroke-width="1.5"${dash}${rx}/>`];
   if (n.kind === 'io') {
     out.push(`<text x="${n.cx}" y="${n.cy + g.font / 3}" text-anchor="middle" font-family="${SANS}" font-size="${g.font}" font-weight="600" fill="${C.ink}">${esc(n.label)}</text>`);
   } else {
@@ -92,7 +102,7 @@ function nodeSvg(n, g) {
 
 // A label: lines[], x, y = baseline of the first line, anchor, color.
 const labelSvg = (l, g) => `<text font-family="${MONO}" font-size="${g.edge}" fill="${l.color}" text-anchor="${l.anchor}">${l.lines.map((t, k) => `<tspan x="${l.x}" y="${l.y + k * g.line}">${esc(t)}</tspan>`).join('')}</text>`;
-const pathSvg = (d, e, id) => `<path d="${d}" fill="none" stroke="${tone(e).stroke}" stroke-width="1.5"${e.conditional ? ' stroke-dasharray="5 4"' : ''} marker-end="url(#${id}-${tone(e).mk})"/>`;
+const pathSvg = (d, e, id) => `<path class="dg-edge" data-edge="${esc(e.from)}>${esc(e.to)}" d="${d}" fill="none" stroke="${tone(e).stroke}" stroke-width="1.5"${e.conditional ? ' stroke-dasharray="5 4"' : ''} marker-end="url(#${id}-${tone(e).mk})"/>`;
 
 function layoutVertical(spec, id) {
   const g = V;
@@ -372,9 +382,9 @@ function svgFor(layout, spec, slug, o, desc) {
     `<title id="${id}-title">${esc(spec.title)}</title>`,
     `<desc id="${id}-desc">${esc(desc)}</desc>`,
     `<defs>${marker('a', C.ink)}${marker('r', C.accent)}</defs>`,
-    `<g>${ordered.map((p) => pathSvg(p.d, p.e, id)).join('')}</g>`,
-    `<g>${layout.nodes.map((n) => nodeSvg(n, layout.g)).join('')}</g>`,
-    `<g>${layout.labels.map((l) => labelSvg(l, layout.g)).join('')}</g>`,
+    `<g class="dg-edges">${ordered.map((p) => pathSvg(p.d, p.e, id)).join('')}</g>`,
+    `<g class="dg-nodes">${layout.nodes.map((n) => nodeSvg(n, layout.g, (layout.g.h + (o === 'v' ? layout.g.rowGap : layout.g.colGap)) / 2 - 1)).join('')}</g>`,
+    `<g class="dg-labels">${layout.labels.map((l) => labelSvg(l, layout.g)).join('')}</g>`,
     '</svg>',
   ].join('\n');
 }

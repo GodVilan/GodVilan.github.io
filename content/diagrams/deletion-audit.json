@@ -5,13 +5,13 @@
   "breaks": [4],
   "nodes": [
     { "id": "input", "label": "Request, evidence", "kind": "io", "col": 0, "row": 0 },
-    { "id": "media", "label": "Read media", "sub": "screenshots and PDFs", "kind": "model", "col": 0, "row": 1 },
-    { "id": "load", "label": "Load evidence", "sub": "text + media records", "kind": "code", "col": 0, "row": 2 },
-    { "id": "identity", "label": "Resolve identity", "sub": "exact, never fuzzy", "kind": "code", "col": 0, "row": 3 },
-    { "id": "intent", "label": "Intent agent", "sub": "step cap, fallback", "kind": "model", "col": 0, "row": 4 },
-    { "id": "state", "label": "Admissible state", "sub": "evidence by audit_at", "kind": "code", "col": 0, "row": 5 },
-    { "id": "rules", "label": "Apply rules", "sub": "steps, order, status", "kind": "code", "col": 0, "row": 6 },
-    { "id": "validate", "label": "Validator", "sub": "output invariants", "kind": "code", "col": 0, "row": 7 },
+    { "id": "media", "label": "Read media", "sub": "screenshots and PDFs", "kind": "model", "file": "code/agent/media.py", "fn": "MediaExtractor.extract", "col": 0, "row": 1 },
+    { "id": "load", "label": "Load evidence", "sub": "text + media records", "kind": "code", "file": "code/engine/loaders.py", "fn": "Evidence and add_media", "col": 0, "row": 2 },
+    { "id": "identity", "label": "Resolve identity", "sub": "exact, never fuzzy", "kind": "code", "file": "code/engine/identity.py", "fn": "Identity.resolve", "col": 0, "row": 3 },
+    { "id": "intent", "label": "Intent agent", "sub": "step cap, fallback", "kind": "model", "file": "code/agent/intent.py", "fn": "IntentClassifier.classify", "col": 0, "row": 4 },
+    { "id": "state", "label": "Admissible state", "sub": "evidence by audit_at", "kind": "code", "file": "code/engine/rules.py", "fn": "r4_observe", "col": 0, "row": 5 },
+    { "id": "rules", "label": "Apply rules", "sub": "steps, order, status", "kind": "code", "file": "code/engine/plan.py", "fn": "Engine.plan", "col": 0, "row": 6 },
+    { "id": "validate", "label": "Validator", "sub": "output invariants", "kind": "code", "file": "code/engine/validate.py", "fn": "validate", "col": 0, "row": 7 },
     { "id": "output", "label": "Output row", "kind": "io", "col": 0, "row": 8 }
   ],
   "edges": [

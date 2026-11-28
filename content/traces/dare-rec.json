@@ -1,0 +1,5 @@
+{
+  "_source": "No request-path traces by design (DYNAMIC.md D1): DARE-Rec is an offline training and evaluation pipeline, and every run of src/run_experiment.py takes every edge.",
+  "traces": [],
+  "none": "No recorded runs are traced here. DARE-Rec is an offline pipeline: every run of run_experiment.py takes every edge, so there is no request path to follow."
+}

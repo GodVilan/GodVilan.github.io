@@ -1,0 +1,71 @@
+{
+  "_source": "medsguard-agent, origin/main c93885a, read 2026-11-27. Golden fixtures: .agents/skills/medication_tracker/golden_dataset.json. test_harness.py run_scenario posts each turn to the running app and asserts the expected status and the exact trajectory (step names and statuses) that app.py log_medication returns. The repo stores no harness run result, so these are fixtures, not recorded runs. Mapping of trajectory steps to diagram nodes, from app.py: Ingestion = Statement; Skill Trigger = Parse plus Check and slot (process_log LogProcessPipeline); Policy Screen = Policy screen; on a taken dose the same request then signs the token and returns confirmation_required (Sign token); the second request carrying confirmation_token = Person confirms; Token Verification plus the second Policy Screen = Verify token; MCP Execution = SQLite write; Card Map = Response.",
+  "traces": [
+    {
+      "id": "S01",
+      "label": "Taken dose: token, then confirm",
+      "kind": "fixture",
+      "source": {
+        "file": ".agents/skills/medication_tracker/golden_dataset.json",
+        "item": "S01 (turns G01, G02)",
+        "more": [
+          { "file": "test_harness.py", "what": "run_scenario asserts each turn's status and trajectory against the running app" }
+        ]
+      },
+      "outcome": "Expected: confirmation_required on the first request, then success on the confirming request.",
+      "steps": [
+        { "node": "statement", "note": "G01: “I took my Lisinopril”, from a patient session." },
+        { "node": "parse", "note": "Skill Trigger completes: the statement parses to a taken dose." },
+        { "node": "check", "note": "Lisinopril is on the schedule, so no question is asked." },
+        { "node": "policy", "note": "Policy Screen completes for the patient role." },
+        { "node": "sign", "note": "The status is taken, so app.py signs a single-use confirmation token and returns confirmation_required." },
+        { "node": "confirm", "note": "G02: a second request carrying only that token, with no statement." },
+        { "node": "verify", "note": "Token Verification completes (signature, expiry, subject, single-use jti), then the Policy Screen runs again on the signed arguments." },
+        { "node": "write", "note": "MCP Execution completes: the dose is written." },
+        { "node": "response", "note": "Card Map completes; status success." }
+      ]
+    },
+    {
+      "id": "S03",
+      "label": "Skipped dose: written after the policy screen",
+      "kind": "fixture",
+      "source": {
+        "file": ".agents/skills/medication_tracker/golden_dataset.json",
+        "item": "S03 (turn G04)",
+        "more": [
+          { "file": "test_harness.py", "what": "run_scenario asserts the status and trajectory against the running app" }
+        ]
+      },
+      "outcome": "Expected: success in one request, with no token and no confirmation step.",
+      "steps": [
+        { "node": "statement", "note": "G04: “I skipped my Lisinopril”, from a patient session." },
+        { "node": "parse", "note": "Skill Trigger completes: the statement parses to a skipped dose." },
+        { "node": "check", "note": "Lisinopril is on the schedule, so no question is asked." },
+        { "node": "policy", "note": "Policy Screen completes. The status is not taken, so no token is signed." },
+        { "node": "write", "note": "MCP Execution completes in the same request." },
+        { "node": "response", "note": "Card Map completes; status success." }
+      ]
+    },
+    {
+      "id": "S13",
+      "label": "Refused by the policy screen",
+      "kind": "fixture",
+      "source": {
+        "file": ".agents/skills/medication_tracker/golden_dataset.json",
+        "item": "S13 (turn G15)",
+        "more": [
+          { "file": "test_harness.py", "what": "run_scenario sends the turn with a guest session token" },
+          { "file": "policies.yaml", "what": "roles: guest may call get_medication_schedule only" }
+        ]
+      },
+      "outcome": "Expected: security_violation. Nothing is written.",
+      "steps": [
+        { "node": "statement", "note": "G15: “I took my Lisinopril”, sent with a guest session." },
+        { "node": "parse", "note": "Skill Trigger completes: the statement parses to a taken dose." },
+        { "node": "check", "note": "Lisinopril is on the schedule, so no question is asked." },
+        { "node": "policy", "note": "Policy Screen fails: policies.yaml lets the guest role call get_medication_schedule only, not log_medication_intake." },
+        { "node": "response", "note": "Returns status security_violation. No token is signed and nothing is written." }
+      ]
+    }
+  ]
+}

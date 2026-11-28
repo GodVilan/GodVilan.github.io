@@ -60,6 +60,8 @@ next_name: DARE-Rec
       <li><span class="label label-xs">Out</span><span class="step-name">Output row</span><span class="step-note">Status and steps for the case, joined in case order</span></li>
     </ol>
 
+    <!-- @runs deletion-audit -->
+
     <h3 class="case-sub">Three decisions, and what each rules out</h3>
     <ul class="decisions">
       <li class="decision">
@@ -90,7 +92,7 @@ next_name: DARE-Rec
 
       <div class="back-grid">
         <div class="back-table">
-          <div class="table-scroll">
+          <div class="table-scroll" tabindex="0" role="region" aria-label="HackerRank score breakdown table">
             <table class="table table-boxed">
               <caption>The final score as HackerRank broke it down (scorecard image in the repo’s README). Each part is out of its own maximum.</caption>
               <thead>
@@ -109,7 +111,7 @@ next_name: DARE-Rec
             </table>
           </div>
 
-          <div class="table-scroll table-gap">
+          <div class="table-scroll table-gap" tabindex="0" role="region" aria-label="Public sample scores table">
             <table class="table table-boxed">
               <caption>Public samples, scored against their gold answers (code/evaluation/score_sample.py).</caption>
               <thead>
@@ -152,7 +154,7 @@ next_name: DARE-Rec
       <div class="repro-main">
         <h2 id="repro-title" class="section-title-sm">Check my work</h2>
         <p>The rule tests use synthetic fixtures and need no dataset or key. A full run needs the challenge dataset (the README says where to get it) and an Anthropic API key.</p>
-        <pre><code>python3 -m pytest code/tests -q
+        <pre tabindex="0" role="region" aria-label="Commands to check my work"><code>python3 -m pytest code/tests -q
 python3 code/main.py
 python3 code/evaluation/main.py</code></pre>
         <p class="repro-note">The sample scores are from the README and the committed evaluation report. I have not re-run them for this page.</p>

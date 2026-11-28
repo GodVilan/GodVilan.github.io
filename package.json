@@ -9,6 +9,7 @@
     "check": "node scripts/check.mjs",
     "serve": "node scripts/serve.mjs",
     "og": "node scripts/og-image.mjs",
-    "images": "node scripts/images.mjs"
+    "images": "node scripts/images.mjs",
+    "a11y": "node scripts/a11y.mjs"
   }
 }
