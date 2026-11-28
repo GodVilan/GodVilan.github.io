@@ -83,11 +83,14 @@ first paint, motion with no purpose).
 > Phase D3 of DYNAMIC.md.
 > 1. **Four Takes:** when the strip first enters the viewport, each slate's clapper bar snaps
 >    shut (a rotate of about 12° to 0°, 180 ms), staggered 80 ms apart. Once per page load.
-> 2. **Diagrams:** when a diagram first enters the viewport, its main path draws once (about
->    1.2 s total). Every label is visible from the start; only the lines draw.
-> 3. **Trace draw (moved from D2):** selecting a trace draws its path edge by edge (about 250 ms
->    per edge, stroke-dashoffset), and the live region follows the current step's note. Under
->    reduced motion there is no drawing: the whole path highlights at once, as in D2.
+> 2. **Diagrams:** when a diagram first enters the viewport, its lines draw once, in flow order
+>    (under 1 s total; built: 860 ms). Every label and node is visible from the start; only the
+>    lines draw. A diagram already on screen when first seen keeps its lines (no draw).
+> 3. **Trace draw (moved from D2):** selecting a trace draws its path edge by edge (250 ms per
+>    edge, stroke-dashoffset; total = 250 ms x its distinct edges). The live region announces once
+>    per trace, not per edge (Srikanth, 2026-11-28). Choosing another trace, Clear, opening a
+>    popover or the 1200px layout switch cancels a draw and leaves the full path. Under reduced
+>    motion there is no drawing: the whole path highlights at once, as in D2.
 > 4. **Rules:** content is visible before JS runs (no hidden start state in CSS). The motion
 >    plays once and never re-runs on scroll. Under reduced motion there is none. No CLS.
 >    Lighthouse stays within budget.

@@ -13,6 +13,11 @@
 //   2. on diagram pages: select the first trace, open a step popover by keyboard, axe again;
 //   3. Tab through the page: no focus may land in a diagram layout that is hidden at this width,
 //      and every node of the visible layout must be reached.
+//   4. On diagram pages, with motion allowed: draw every trace to the end, then interrupt one
+//      mid-draw (Clear), recording the console. Any CSP violation (a securitypolicyviolation
+//      event or Chrome's security log line) fails, and so does a draw that leaves a drawing class
+//      or a style attribute on an edge. The served page must carry the vercel.json CSP header
+//      (serve.mjs applies it), or this step fails rather than pass vacuously.
 // Then with JavaScript disabled, on every diagram page: no node has role="button", a tabindex
 // or a button role in Chrome's accessibility tree, the SVGs keep role="img", and no trace
 // controls or popover exist (site.js adds them all).
@@ -57,6 +62,7 @@ if (!base) {
   base = `http://127.0.0.1:${port}`;
   for (let i = 0; i < 50; i++) { try { await fetch(base + '/'); break; } catch { await sleep(100); } }
 }
+const problems0 = [];
 const cdpPort = await freePort();
 const chrome = spawn(chromePath, ['--headless=new', `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${mkdtempSync(join(tmpdir(), 'a11y-'))}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' });
 const cleanup = () => { chrome.kill(); if (server) server.kill(); };
@@ -68,9 +74,11 @@ await new Promise((r) => ws.addEventListener('open', r));
 let seq = 0;
 const pending = new Map();
 let loaded = false;
+const securityLog = []; // Chrome's console lines for CSP violations (Log domain, source "security")
 ws.addEventListener('message', (m) => {
   const d = JSON.parse(m.data);
   if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } else if (d.method === 'Page.loadEventFired') loaded = true;
+  else if (d.method === 'Log.entryAdded' && (d.params.entry.source === 'security' || /Content Security Policy/i.test(d.params.entry.text))) securityLog.push(d.params.entry.text);
 });
 const send = (method, params = {}) => new Promise((r) => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 const ev = async (expression) => {
@@ -83,8 +91,15 @@ const axe = async () => { await ev(AXE); return ev('axe.run(document).then((r) =
 await send('Page.enable');
 await send('DOM.enable');
 await send('Accessibility.enable');
+await send('Log.enable');
+// Every CSP violation on every page, from before any page script runs.
+await send('Page.addScriptToEvaluateOnNewDocument', { source: "window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + (e.blockedURI || 'inline') + (e.sample ? ' ' + JSON.stringify(e.sample) : '')));" });
+// Trace draws run only with motion allowed; pin it so a host setting can't skip step 4.
+await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+const served = (await fetch(base + (pages.find((p) => p.startsWith('/work/')) ?? '/'))).headers.get('content-security-policy') || '';
+if (!/style-src 'self'/.test(served) || /style-src[^;]*unsafe-inline/.test(served)) problems0.push(`the served pages lack the vercel.json CSP (style-src 'self'); step 4 needs it: ${served || 'no CSP header'}`);
 
-const problems = [];
+const problems = [...problems0];
 const lines = [];
 for (const [w, h, mobile] of WIDTHS) {
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
@@ -128,6 +143,37 @@ for (const [w, h, mobile] of WIDTHS) {
       if (hidden) problems.push(`${w} ${p}: ${hidden} Tab stop(s) inside the hidden diagram layout`);
       if (seen.size !== want) problems.push(`${w} ${p}: Tab reached ${seen.size} of ${want} visible diagram nodes`);
       tabInfo = `; Tab: ${seen.size}/${want} visible nodes, ${hidden} hidden`;
+      // 4. Trace draws under the served CSP: each trace to the end, then one interrupted by Clear.
+      await go(p);
+      securityLog.length = 0;
+      const draw = await ev(`(async () => {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const bar = document.querySelector('.trace-bar');
+        if (!bar) return { traces: 0, csp: window.__csp };
+        bar.scrollIntoView({ block: 'start', behavior: 'instant' });
+        await wait(1200); // let the entrance finish
+        const btns = [...bar.querySelectorAll('.trace-btn[data-trace]')];
+        let drew = 0;
+        for (const b of btns) {
+          b.click();
+          if (document.querySelector('.dg-drawing')) drew++;
+          while (document.querySelector('.dg-drawing')) await wait(50);
+        }
+        bar.querySelector('.trace-clear').click();
+        btns[0].click();
+        await wait(150);
+        const mid = document.querySelectorAll('.dg-drawing').length;
+        bar.querySelector('.trace-clear').click();
+        await wait(100);
+        return { traces: btns.length, drew, mid, left: document.querySelectorAll('.dg-drawing, .dg-armed, .dg-edge[style]').length, csp: window.__csp };
+      })()`);
+      if (draw.traces) {
+        const csp = [...new Set([...draw.csp, ...securityLog])];
+        if (csp.length) problems.push(`${w} ${p}: ${draw.csp.length} CSP violation event(s), ${securityLog.length} security log line(s) during trace draws: ${csp.slice(0, 3).join(' | ')}`);
+        if (draw.drew !== draw.traces || !draw.mid) problems.push(`${w} ${p}: trace draws did not run (${draw.drew}/${draw.traces} drew, ${draw.mid} mid-draw); motion step proves nothing`);
+        if (draw.left) problems.push(`${w} ${p}: ${draw.left} edge(s) left with a drawing class or style attribute after the draws`);
+        tabInfo += `; draws ${draw.drew}/${draw.traces} + 1 interrupted, CSP violations ${draw.csp.length + securityLog.length}`;
+      }
     }
     lines.push(`  ${String(w).padEnd(5)} ${p.padEnd(24)} axe ${v1.length}${v2 ? ` / with trace + popover ${v2.length}` : ''}${tabInfo}`);
   }

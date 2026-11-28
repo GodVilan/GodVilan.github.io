@@ -1,14 +1,143 @@
-// site.js — progressive enhancement for the case-study diagrams (DYNAMIC.md D2). Zero dependencies,
-// loaded deferred from 'self'. Without it every page is complete: the diagrams are static and each
-// recorded run is listed as text under "Recorded runs". This file only adds controls:
+// site.js — progressive enhancement (DYNAMIC.md D2, D3). Zero dependencies, loaded deferred from
+// 'self'. Without it every page is complete: the diagrams are static and each recorded run is
+// listed as text under "Recorded runs". This file only adds controls and one-time motion:
 //   - above each diagram with traces, one <button aria-pressed> per trace plus Clear; selecting a
-//     trace highlights its path at once (no drawing; motion is D3) and states it in a live region;
+//     trace highlights its path and states it once in a live region; with motion allowed its edges
+//     then draw one after another (TRACE_MS each);
 //   - each node becomes a button that opens a step popover (what the step does, file · function,
-//     and, when the selected trace passes it, what happened there in that run).
-// Data comes only from <script type="application/json" id="diagram-data">. No inline styles are
-// written as attributes (CSP style-src 'self'); positions are set through the CSSOM.
+//     and, when the selected trace passes it, what happened there in that run);
+//   - D3 entrances, once per page load: the Four Takes clapper bars snap shut, and each diagram's
+//     lines draw (labels and nodes never hide). Skipped under prefers-reduced-motion.
+// Content first: nothing is hidden in CSS. A start state (lines undrawn, clapper open) is set by JS
+// only with motion allowed and only while its element is off screen, and it plays as soon as any
+// of it is on screen. Choosing a trace, Clear, opening a popover or a layout switch cancels a draw
+// and leaves the full path. Animations (site.css, screen + no-preference) touch only transform and
+// stroke-dashoffset. No inline styles are written as attributes (CSP style-src 'self'); custom
+// properties and positions are set through the CSSOM.
 (() => {
   'use strict';
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const IO = window.IntersectionObserver;
+  const moving = () => !still.matches && !!IO;
+  const watch = (mq, f) => (mq.addEventListener ? mq.addEventListener('change', f) : mq.addListener(f));
+  const TRACE_MS = 250;
+  const ENTER_MS = 300; // per edge
+  const ENTER_SPREAD = 560; // last edge starts by then: entrance <= 860 ms
+  const CLAP_MS = 180;
+  const CLAP_STAGGER = 80;
+  const inView = (el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.width > 0; };
+
+  // Once per load: arm(el) when it comes within half a screen (still off screen), play() as soon
+  // as any of it is visible. If it is already visible when first seen, now() decides (no arm).
+  // Returns a stop function.
+  function onEntry(el, h) {
+    let near, go;
+    const stop = () => { if (near) near.disconnect(); if (go) go.disconnect(); near = go = null; };
+    near = new IO((es) => {
+      if (!near || !es.some((e) => e.isIntersecting)) return;
+      near.disconnect(); near = null;
+      if (!moving()) return;
+      if (inView(el)) { h.now(); return; }
+      h.arm();
+      go = new IO((es2) => { if (go && es2.some((e) => e.isIntersecting)) { stop(); h.play(); } });
+      go.observe(el);
+    }, { rootMargin: '50% 0px 50% 0px' });
+    near.observe(el);
+    return stop;
+  }
+
+  // ---- Four Takes: the clapper bars (decorative stripes) snap shut, 80 ms apart.
+  for (const ul of document.querySelectorAll('ul.slates')) {
+    if (!moving()) break;
+    let t = 0;
+    const reset = () => { clearTimeout(t); ul.classList.remove('clap-armed', 'clap-play'); };
+    const play = () => {
+      ul.classList.remove('clap-armed');
+      ul.classList.add('clap-play');
+      t = setTimeout(reset, CLAP_MS + CLAP_STAGGER * (ul.children.length - 1) + 50);
+    };
+    onEntry(ul, { arm: () => ul.classList.add('clap-armed'), play, now: play });
+    watch(still, reset);
+  }
+
+  // ---- Edge drawing (stroke-dashoffset). A dashed edge keeps its dashes: the dash pattern is
+  // repeated over the path's length and followed by a gap as long as the path.
+  function prep(p, cls, delay, dur) {
+    const L = Math.ceil(p.getTotalLength()) + 2;
+    let a = (p.getAttribute('stroke-dasharray') || '').trim().split(/[\s,]+/).map(Number).filter((x) => x > 0);
+    let dash = L + ' ' + L;
+    let len = L;
+    if (a.length) {
+      if (a.length % 2) a = a.concat(a);
+      const per = a.reduce((x, y) => x + y, 0);
+      const n = Math.ceil(L / per);
+      dash = Array(n).fill(a.join(' ')).join(' ') + ' 0 ' + L;
+      len = n * per;
+    }
+    p.style.setProperty('--dash', dash);
+    p.style.setProperty('--len', len + 'px');
+    p.style.setProperty('--d', delay + 'ms');
+    p.style.setProperty('--t', dur + 'ms');
+    p.classList.add(cls);
+  }
+  // The build never writes a style attribute (CSP), so the one prep() made is dropped whole.
+  // Chrome serializes CSSOM edits into the attribute lazily, and a pending one would write
+  // style="" back after the removal; the read flushes it first. Never setAttribute('style', …):
+  // under style-src 'self' that is a CSP violation (npm run a11y fails on one).
+  function undraw(p) {
+    p.classList.remove('dg-armed', 'dg-drawing');
+    p.getAttribute('style');
+    p.removeAttribute('style');
+  }
+
+  // Every diagram on the page (DARE-Rec too), whether or not it has traces.
+  const svgs = {};
+  for (const svg of document.querySelectorAll('svg.diagram[data-diagram]')) {
+    (svgs[svg.getAttribute('data-diagram')] = svgs[svg.getAttribute('data-diagram')] || []).push(svg);
+  }
+  const shown = (slug) => svgs[slug].find((s) => s.getBoundingClientRect().width > 0);
+  const draws = {}; // slug -> { timer, stopEntry }
+  // Ends any entrance or trace draw on this diagram at once: every line is whole again.
+  function stopDraw(slug) {
+    const r = draws[slug];
+    if (r) { clearTimeout(r.timer); if (r.stopEntry) r.stopEntry(); }
+    draws[slug] = null;
+    for (const svg of svgs[slug]) for (const p of svg.querySelectorAll('.dg-armed, .dg-drawing')) undraw(p);
+  }
+  const stopAll = () => { for (const slug of Object.keys(svgs)) stopDraw(slug); };
+  watch(still, stopAll);
+  // The h/v layout switch (site.css: 1200px): a draw in the layout that just hid is dropped.
+  watch(matchMedia('(min-width: 1200px)'), stopAll);
+
+  for (const slug of Object.keys(svgs)) {
+    if (!moving()) break;
+    const figure = svgs[slug][0].closest('figure') || svgs[slug][0];
+    let armed = null;
+    const edgesOf = (svg) => {
+      const rank = {};
+      [...svg.querySelectorAll('.dg-node')].forEach((g, k) => { rank[g.getAttribute('data-node')] = k; });
+      const ps = [...svg.querySelectorAll('.dg-edge')];
+      const r = ps.map((p) => rank[(p.getAttribute('data-edge') || '').split('>')[0]] || 0);
+      const lo = Math.min(...r);
+      const hi = Math.max(...r);
+      return ps.map((p, k) => [p, hi > lo ? Math.round(((r[k] - lo) / (hi - lo)) * ENTER_SPREAD) : 0]);
+    };
+    const arm = () => {
+      armed = shown(slug);
+      if (armed) for (const [p] of edgesOf(armed)) prep(p, 'dg-armed', 0, 0);
+    };
+    const play = () => {
+      const svg = shown(slug);
+      if (!svg || svg !== armed || !draws[slug]) { stopDraw(slug); return; }
+      for (const [p, delay] of edgesOf(svg)) { undraw(p); prep(p, 'dg-drawing', delay, ENTER_MS); }
+      draws[slug].stopEntry = null;
+      draws[slug].timer = setTimeout(() => stopDraw(slug), ENTER_SPREAD + ENTER_MS + 50);
+    };
+    // Already on screen when first seen: its lines were painted, so they are not taken away.
+    draws[slug] = { timer: 0, stopEntry: null };
+    draws[slug].stopEntry = onEntry(figure, { arm, play, now: () => stopDraw(slug) });
+  }
+
   const dataEl = document.getElementById('diagram-data');
   if (!dataEl) return;
   let data;
@@ -35,17 +164,14 @@
   }
 
   // ---- Traces: selection is per diagram and applies to both SVG orientations at once, so a
-  // width change (h <-> v) keeps it.
-  const svgs = {};
-  for (const svg of document.querySelectorAll('svg.diagram[data-diagram]')) {
-    const slug = svg.getAttribute('data-diagram');
-    if (diagrams[slug]) (svgs[slug] = svgs[slug] || []).push(svg);
-  }
+  // width change (h <-> v) keeps it. Only diagrams in the data block get controls.
+  const live = Object.keys(svgs).filter((slug) => diagrams[slug]);
   const selected = {};
   const bars = {};
   let uid = 0;
 
   function select(slug, id) {
+    stopDraw(slug);
     const d = diagrams[slug];
     const t = id ? d.traces.find((x) => x.id === id) : null;
     selected[slug] = t ? t.id : null;
@@ -63,9 +189,23 @@
       ? `${SOURCE[t.kind]} ${t.source.item}, ${t.label}: ${t.steps.map((s) => d.nodes[s.node].label).join(', ')}. ${t.outcome} Select a step on the diagram to read what happened there.`
       : 'No run shown.';
     if (opener && opener.slug === slug) fill();
+    if (t && moving()) drawTrace(slug, edges);
   }
 
-  for (const slug of Object.keys(svgs)) {
+  // The trace's edges in the order it first takes them, TRACE_MS each, in the visible layout.
+  // Nodes are highlighted at once; the live region was set once, above.
+  function drawTrace(slug, edges) {
+    const svg = shown(slug);
+    if (!svg) return;
+    let k = 0;
+    for (const key of edges) {
+      const p = svg.querySelector(`.dg-edge[data-edge="${CSS.escape(key)}"]`);
+      if (p) prep(p, 'dg-drawing', TRACE_MS * k++, TRACE_MS);
+    }
+    draws[slug] = { timer: setTimeout(() => stopDraw(slug), TRACE_MS * k + 50), stopEntry: null };
+  }
+
+  for (const slug of live) {
     const d = diagrams[slug];
     if (!d.traces || !d.traces.length) continue;
     const figure = svgs[slug][0].closest('figure') || svgs[slug][0];
@@ -159,6 +299,7 @@
 
   function open(g, slug, pin) {
     clearTimeout(timer);
+    stopDraw(slug);
     if (opener && opener.g !== g) close();
     opener = { g, slug, id: g.getAttribute('data-node') };
     pinned = pin;
@@ -189,7 +330,7 @@
   const later = () => { clearTimeout(timer); timer = setTimeout(() => { if (!pinned) close(); }, 200); };
   const keyboardFocus = (g) => { try { return g.matches(':focus-visible'); } catch (e) { return true; } };
 
-  for (const slug of Object.keys(svgs)) {
+  for (const slug of live) {
     const d = diagrams[slug];
     for (const svg of svgs[slug]) {
       // Its nodes become buttons; role="img" would make them presentational.
