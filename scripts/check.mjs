@@ -211,13 +211,14 @@ function checkTraces(rel, html, slugs) {
     const type = (m[1].match(/\stype\s*=\s*"([^"]*)"/i) || [])[1];
     if (!/\ssrc\s*=/i.test(m[1]) && !['application/json', 'application/ld+json'].includes(type)) err(rel, `inline <script${m[1]}> is not a data block (CSP: script-src 'self'; scripts load from files)`);
   }
-  // External scripts: only site.js, deferred; a page with a diagram loads it once.
+  // External scripts: only site.js, deferred; a page with a diagram or the Four Takes strip loads it once.
   const srcs = [...html.matchAll(/<script\b([^>]*)\ssrc\s*=\s*"([^"]*)"([^>]*)>/gi)];
   for (const [, pre, src, post] of srcs) {
     if (src !== SITE_JS) err(rel, `<script src="${src}">: the only script allowed is ${SITE_JS}`);
     else if (!/\sdefer\b/i.test(pre + ' ' + post)) err(rel, `${SITE_JS} must load with defer`);
   }
-  if (slugs.length && srcs.filter((m) => m[2] === SITE_JS).length !== 1) err(rel, `has a diagram, so it must load ${SITE_JS} exactly once (has ${srcs.filter((m) => m[2] === SITE_JS).length})`);
+  const needs = slugs.length ? 'a diagram' : /<ul class="slates"/.test(html) ? 'the Four Takes strip' : '';
+  if (needs && srcs.filter((m) => m[2] === SITE_JS).length !== 1) err(rel, `has ${needs}, so it must load ${SITE_JS} exactly once (has ${srcs.filter((m) => m[2] === SITE_JS).length})`);
   const blocks = [...html.matchAll(/<script\b([^>]*)\bid="diagram-data"([^>]*)>([\s\S]*?)<\/script>/gi)];
   if (!slugs.length) { if (blocks.length) err(rel, 'has a diagram-data block but no diagram'); return; }
   if (blocks.length !== 1) { err(rel, `needs exactly one <script id="diagram-data"> (has ${blocks.length})`); return; }

@@ -108,6 +108,64 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 
 ## 6. Status — update at the end of every phase
 
+**Phase D3 (one-time entrance and trace draw, DYNAMIC.md): complete 2026-11-28 on branch
+`dynamic`, awaiting Srikanth's commit.** Clean `rm -rf dist .build && npm run build && npm run
+check`: 0 errors, 0 warnings. `site.js` **6,277 B gzipped** after the CSP follow-up (budget 10,240).
+- **Clapper snap (home):** each slate's stripe, hinged at its left end, goes from -12deg to 0 in
+  180 ms, 80 ms apart (420 ms). While it moves its slate has `overflow: hidden`, so the open bar
+  stays inside its own stripe band (unclipped, it covered the subtitle at 1440 and the slate
+  above on phones). The homepage now loads site.js (no data block): build.mjs adds it to a page
+  with `ul.slates`; check.mjs fails such a page without it (negative-tested).
+- **Diagram entrance (all five, DARE-Rec too):** every edge draws once in flow order (300 ms
+  each, starts spread over 560 ms: 860 ms). Nodes and labels never hide; arrowheads stay put.
+- **Trace draw:** the trace's distinct edges in order, 250 ms each (Scholium 1.75 s / 1.75 s /
+  1.0 s). Nodes highlight at once. Dashed (conditional) edges keep their dashes while drawing.
+  The live region is set once per selection (DYNAMIC.md said "follows the current step's note";
+  changed to once per trace by Srikanth's brief).
+- **Content first:** no start state in CSS. JS sets one (lines undrawn, clapper open) only with
+  motion allowed and only while the element is off screen (within half a screen), and plays it
+  as soon as any pixel is on screen. A diagram already visible when first seen is not drawn.
+  All motion CSS sits in `@media screen and (prefers-reduced-motion: no-preference)`; only
+  `transform` and `stroke-dashoffset` animate.
+- **Cancels:** another trace, Clear, a popover opening, the 1200px layout switch, or reduced
+  motion turning on ends any draw at once: the classes and the inline custom properties are
+  removed. undraw reads the style attribute (which flushes Chrome's lazy CSSOM serialization,
+  otherwise `style=""` comes back) and then calls `removeAttribute('style')`.
+- **CSP follow-up (Srikanth, 2026-11-28):** the first build's undraw called
+  `setAttribute('style', '')`. On the served build (serve.mjs applies the vercel.json CSP), a
+  console recording over CDP (home and Scholium at 1440 and 375: scroll, all three traces, an
+  interrupt by another trace and by Clear, a width change across 1200px) showed **113 CSP
+  violations per Scholium run** (style-src-attr, each with Chrome's "Applying inline style
+  violates…" line). The homepage logged nothing, and there were no other errors. Now
+  `site.js` calls only `style.setProperty`, `style.width/left/top` and
+  `removeAttribute('style')`; the same recording logs nothing, and 0 edges keep a style
+  attribute. `site.js` is **6,277 B gzipped**. Motion suite and a11y pass again.
+- **`npm run a11y` step 4 (standing):** on every diagram page with traces, at 1440 and 375,
+  with motion pinned to no-preference: each trace draws to the end, then one is interrupted
+  by Clear. It fails on any CSP violation, counted from page load (so the entrance draw is
+  covered too) both as `securitypolicyviolation` events and as Chrome security log lines. It
+  also fails when a draw didn't run, when an edge keeps a drawing class or a style attribute,
+  and when the served pages lack `style-src 'self'`. **Proved on a scratch copy** with
+  `p.setAttribute('style', 'x')` added in prep(): a11y FAIL (8), every trace page at both
+  widths (e.g. Scholium 1440: 25 events + 25 log lines). The copy is deleted.
+- **Verified over CDP (headless Chrome, scratch script, not in the repo), 1440 and 375, all 6
+  pages with diagrams or slates:** start states only ever set off screen; each entrance plays
+  once (scrolling away and back adds 0 events); entrance 860 ms, clapper 420 ms; animated
+  properties only strokeDashoffset / transform; every trace on every page: N animations at
+  250 ms with delays k x 250, live region changed exactly once, nothing left after; each
+  interruption mid-draw leaves 0 drawing classes, 0 style attributes, computed dashoffset 0 on
+  every edge, the path still highlighted; CLS 0. **Reduced motion emulated** (setEmulatedMedia):
+  0 motion class changes and 0 animations on every page at both widths; every trace highlights
+  its whole path at once with 0 animations. MedsGuard (top-down only) has no layout switch; the
+  width change still cancels its draw cleanly.
+- **`npm run a11y`:** axe 0 on all 7 pages at 1440 and 375, as loaded and with a trace + popover;
+  Tab reaches every visible node; JS off unchanged; step 4 (below): 0 CSP violations.
+- **Lighthouse 12.8.2 mobile, two runs (before the CSP follow-up; not re-run after it):** home 99 / 99 (LCP 2.0 s, was 1.8 s before home loaded
+  site.js; TBT 0, CLS 0); /work/scholium 96 / 96 (LCP 2.6 s, TBT 0, CLS 0). A11y, BP, SEO 100.
+- **Not verified:** Safari, Firefox, a real touch device, a screen reader; how the draw looks on
+  a real phone while scrolling (the entrance starts at the first visible pixel, so on a tall
+  phone diagram much of it draws below the fold).
+
 **Phase D2 (trace buttons and step popovers, DYNAMIC.md): complete 2026-11-27 on branch
 `dynamic`, awaiting Srikanth's commit.** Clean `rm -rf dist .build && npm run build && npm run
 check`: 0 errors, 0 warnings, 94 facts, all verified.
@@ -659,7 +717,8 @@ The footer links `/llms.txt` since Phase 6; it has no work-authorization line (d
 | 8 Video (after the recording) | not started |
 | D1 Traces and step details | complete 2026-11-27, check passes, awaiting commit; Evidence Review verifier-repair trace left out (Srikanth's decision) |
 | D2 Trace buttons, step popovers | complete 2026-11-27 on `dynamic` with follow-ups, check and a11y pass (axe 0 at 1440 and 375), awaiting commit; trace draw moved to D3; file · fn links in DYNAMIC.md Backlog |
-| D3–D4 Dynamic layer | not started |
+| D3 One-time entrance, trace draw | complete 2026-11-28 on `dynamic`, check, a11y (incl. CSP step) and CDP motion checks pass, Lighthouse 99/96, awaiting commit |
+| D4 Looping motion | not started |
 
 **Decided 2026-11-26:** work authorization is NOT shown anywhere on the site (`me.workauth` must stay unused). Location is shown as **"United States" only**: never a city or state anywhere (pages, meta, JSON-LD, llms.txt, OG image). This rule is about where Srikanth lives. An institution's own location (University of Central Missouri, Warrensburg, MO, on the résumé) is fine; do not flag or remove it. All four Orchestrate entries were solo. **Open inputs from Srikanth:** MedsGuard red-team counts (only once a real suite exists); updated résumé
 PDF (the current one quotes retracted numbers); the screen recording; repo renames (yes/no).
@@ -675,10 +734,10 @@ assets/fonts/<family>/    woff2 + OFL.txt per family
 assets/img/               og-image.png (scripts/og-image.mjs), screenshots
 content/person.json       name, jobTitle, sameAs, alumniOf for JSON-LD
 src/pages/llms.txt        rendered with facts like a page
-assets/js/site.js         the one script (D2+): trace buttons, step popovers
+assets/js/site.js         the one script (D2+): trace buttons, step popovers, D3 entrances and trace draw (case pages + home)
 scripts/build.mjs         build -> dist/
 scripts/check.mjs         integrity + link checks (fails the build)
-scripts/a11y.mjs          npm run a11y: axe at 1440 + 375, Tab order, JS-off semantics (CDP)
+scripts/a11y.mjs          npm run a11y: axe at 1440 + 375, Tab order, CSP violations during trace draws, JS-off semantics (CDP)
 scripts/serve.mjs         zero-dep local server for dist/
 scripts/og-image.mjs      npm run og: headless Chrome -> assets/img/og-image.png
 scripts/images.mjs        npm run images: sips -> 800/1200/1600w JPEGs of the screenshots
