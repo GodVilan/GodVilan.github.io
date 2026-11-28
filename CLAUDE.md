@@ -108,8 +108,8 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 
 ## 6. Status — update at the end of every phase
 
-**Phase D1 (traces and step details, DYNAMIC.md): built 2026-11-27, NOT fully complete: one
-Evidence Review trace is missing (below). Awaiting Srikanth's decisions and commit.** Done on
+**Phase D1 (traces and step details, DYNAMIC.md): complete 2026-11-27, awaiting Srikanth's
+commit.** The Evidence Review verifier-repair trace is left out by Srikanth's decision (below). Done on
 `main` (the branch checked out; redesign-flat was already merged). Clean `rm -rf dist .build &&
 npm run build && npm run check`: 0 errors, 0 warnings.
 - **§4:** the JS rule is replaced (site.js allowed as progressive enhancement) and the seven D-phase
@@ -122,16 +122,16 @@ npm run build && npm run check`: 0 errors, 0 warnings.
   The build fails on: an unknown node, consecutive steps with no edge (a repeat needs a self-loop),
   no source/file/item, an empty note, a bad kind, a duplicate id, a missing traces file, an empty
   list without `none`, `@diagram` without `@runs` or the reverse.
-  - Scholium: sp-001, ua-001, sp-026 from `evals/runs/v3_de699d68_pinned.json`. That file has no
-    node path; the path is from the run's LangGraph checkpointer `evals/runs/threads_pinned.sqlite`
-    (versions_seen per step, cross-checked with the `branch:to:` writes). **That sqlite is
-    gitignored (9 MB), so visitors can't check the path**; the page says so. The Input checks /
-    Scope classifier split comes from each item's guardrail_events. sp-026's judge label is
-    hallucinated_refusal (gold answer in the corpus); its outcome says so.
+  - Scholium: sp-001, ua-001, sp-026. Since the second follow-up the source is the public export
+    `docs/traces/pinned_node_paths.json` at langgraph-research-agent 38e7d34 (pinned GitHub link;
+    path, routing and guardrail stage per item, recovered from the gitignored
+    threads_pinned.sqlite, whose sha256 it records). sp-026's judge label is hallucinated_refusal
+    (gold answer in the corpus); its outcome says so.
   - Evidence Review: case_004 from `code/evaluation/injection_report.md` (twin held).
     **Missing: a claim the verifier repaired.** No eval output records repairs per claim
     (evaluation/main.py saves only totals; output.csv and sample_diffs.csv are gitignored and
-    record predicted vs expected). Not traced; needs Srikanth.
+    record predicted vs expected). Left out by Srikanth's decision (2026-11-27): no re-run to
+    record repairs per claim.
   - MedsGuard: golden fixtures S01 (G01+G02, taken), S03/G04 (skipped), S13/G15 (guest refused),
     kind `fixture`. test_harness.py asserts their exact trajectories against the running app; no
     harness result is stored.
@@ -147,6 +147,50 @@ npm run build && npm run check`: 0 errors, 0 warnings.
   label, source file and item, outcome, and each step's node and note (or the `none` text).
 - **Negative tests:** 14 build and 17 check failures, each on a scratch copy, each fired with its
   message; a repeated node along the Retrieve self-loop passes.
+- **Follow-ups (Srikanth, 2026-11-27), applied:**
+  - **Evidence Review:** a line under Recorded runs says verifier repairs are recorded only as
+    totals (via the new fact `ev.verifier.repaired` = "5 of 20",
+    approved; source code/evaluation/metrics.json, Config B), so no single repaired claim is shown.
+  - **Challenge data paraphrased:** the case_07, case_538 and case_004 notes now say what each step
+    did, with no quoted message text, no dataset ids or names (user, account, support, object
+    ids) and no image content (the side mirror is gone). The case_07 outcome too. A grep of
+    dist/ for those ids and words finds nothing.
+  - **Scholium:** a `.runs-note` line under Recorded runs says the node paths come from
+    threads_pinned.sqlite (not public) and that a public export,
+    `docs/traces/pinned_node_paths.json` in the Scholium repo, will replace that reference once
+    it exists. The traces' `source` is unchanged; `_source` says the same.
+  - Clean build and check: 0 errors, 0 warnings. Both notes fit at 320px with no overflow.
+- **Second follow-up (Srikanth, 2026-11-27), applied:**
+  - **Scholium sources repointed** to
+    `https://github.com/GodVilan/langgraph-research-agent/blob/38e7d34dd01b715cbc6c5159b065280d4d27aeca/docs/traces/pinned_node_paths.json`
+    (the export matches all three traces). `source.more` links the run file, the judge scores and,
+    for sp-026, `src/guardrails/decision.py`, which maps the recorded `out_of_scope` event to the
+    stage `scope_classifier`; all at the same sha. The sqlite reference and the "export will
+    replace" note are gone (no "threads_pinned" left in dist/).
+  - **Step notes** name the export's stage: `keyword_fastpath` (passed) for sp-001 and ua-001,
+    `scope_classifier` refused for sp-026.
+  - **New fact `sch.fastpath`** = "25 of 69" (approved; the export at 38e7d34: 25 items with
+    guardrail_stage keyword_fastpath of n_items 69). Used once: "In the pinned run, 25 of 69
+    questions skipped the classifier via the keyword fast path." under Scholium's Recorded runs.
+  - **traces.mjs:** a source or `more` entry may carry `url`, which must be a GitHub blob link
+    pinned to a 40-hex sha and end in its `file`; the file then renders as a link. Optional
+    `export_nodes` (Scholium: validate_input → Input checks + Scope classifier; plan, retrieve,
+    generate, critique, finalize one to one) must map every non-io node once, and each mapped
+    node's `fn` must name its graph node as a whole word. Each trace then needs `export_path`,
+    which must equal its steps with io left out and checks + scope folded into validate_input.
+  - **Unknown trace node:** already a build and a check failure; re-proved on a copy for both.
+  - **Negative tests:** 11 more failures fired (unknown node in build and check, export_path
+    mismatch and missing, fn not naming its graph node incl. a partial word, an unmapped node, an
+    unpinned or wrong-file url in source and in more, a stale export_path after build); a Retrieve
+    self-loop with a matching export_path passes.
+  - **Classifier-step rule (Srikanth, 2026-11-27):** `stage_nodes: {"scope_classifier": "scope"}`
+    plus a per-trace `export_stage` (the export's guardrail_stage: keyword_fastpath for sp-001 and
+    ua-001, scope_classifier for sp-026). A trace includes the Scope classifier step if and only if
+    its stage is scope_classifier; build and check fail otherwise. Folding into validate_input
+    could not catch this. Proved on a scratch copy: the step added to sp-001 and removed from
+    sp-026 each fail in build and in check, with this as the only error.
+  - Clean build and check: 0 errors, 0 warnings. Scholium at 320px: no overflow. The source links
+    are inline in text, so they are under 44px tall (like the earlier inline exceptions).
 - **Browser:** all 5 case pages at 320, 375/768 (MedsGuard, Scholium) and 1440 (Scholium): no page
   overflow, nothing past the viewport, no spilling text, headings in order, lowest contrast in the
   section 6.40:1. Not re-run: Lighthouse and axe.
@@ -537,7 +581,7 @@ The footer links `/llms.txt` since Phase 6; it has no work-authorization line (d
 | 6 SEO, meta, OG image, llms.txt | complete 2026-11-27, check passes, awaiting commit |
 | 7 QA + launch checklist | QA complete 2026-11-27 (Lighthouse ≥97, axe 0, 42 width checks clean), awaiting commit; launch steps are Srikanth's |
 | 8 Video (after the recording) | not started |
-| D1 Traces and step details | built 2026-11-27, check passes; one Evidence Review trace (verifier repair) missing, awaiting Srikanth |
+| D1 Traces and step details | complete 2026-11-27, check passes, awaiting commit; Evidence Review verifier-repair trace left out (Srikanth's decision) |
 | D2–D4 Dynamic layer | not started |
 
 **Decided 2026-11-26:** work authorization is NOT shown anywhere on the site (`me.workauth` must stay unused). Location is shown as **"United States" only**: never a city or state anywhere (pages, meta, JSON-LD, llms.txt, OG image). This rule is about where Srikanth lives. An institution's own location (University of Central Missouri, Warrensburg, MO, on the résumé) is fine; do not flag or remove it. All four Orchestrate entries were solo. **Open inputs from Srikanth:** MedsGuard red-team counts (only once a real suite exists); updated résumé

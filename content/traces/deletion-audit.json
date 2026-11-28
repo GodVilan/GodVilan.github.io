@@ -9,20 +9,50 @@
         "file": "code/docs/GOLDEN_TRACE.md",
         "item": "case_07 (sample)",
         "more": [
-          { "file": "code/main.py", "what": "write_trace: runs the pipeline and writes the trace" }
+          {
+            "file": "code/main.py",
+            "what": "write_trace: runs the pipeline and writes the trace"
+          }
         ]
       },
-      "outcome": "INCOMPLETE: a support record still holds the identity document. Status and every step match the gold output.",
+      "outcome": "INCOMPLETE: a support record still holds data the request asked to delete. Status and every step match the gold output.",
       "steps": [
-        { "node": "input", "note": "Asks to delete the account and an identity document sent to support. The company reported it COMPLETE." },
-        { "node": "media", "note": "The media extractor read the PDFs and screenshots before any request. Per the README, this case depends on a PDF." },
-        { "node": "load", "note": "Text and media records loaded, each placed at its manifest captured_at." },
-        { "node": "identity", "note": "The email resolved to user_07: exact, case-insensitive match on the current email." },
-        { "node": "intent", "note": "The agent read the request and its intake rows, then submitted authorizes_deletion true, scope account. The deterministic fallback agrees." },
-        { "node": "state", "note": "support_001 is present and exposed at audit_at; account_007 has no admissible observation; object_19 belongs to another request by this user (R15)." },
-        { "node": "rules", "note": "support_001: report the remaining record, delete it, verify it absent. account_007: verify absent. Status INCOMPLETE." },
-        { "node": "validate", "note": "No errors, no warnings." },
-        { "node": "output", "note": "INCOMPLETE with its steps in order, identical to gold." }
+        {
+          "node": "input",
+          "note": "A request that asks for deletion. The company had reported it complete."
+        },
+        {
+          "node": "media",
+          "note": "The media extractor read every PDF and screenshot before any request. Per the README, this case depends on a PDF."
+        },
+        {
+          "node": "load",
+          "note": "Text and media records loaded, each placed at its manifest captured_at."
+        },
+        {
+          "node": "identity",
+          "note": "The requester's email resolved to one user: an exact, case-insensitive match on the current email."
+        },
+        {
+          "node": "intent",
+          "note": "The agent read the request and its intake rows, then submitted authorizes_deletion true, scope account. The deterministic fallback agrees."
+        },
+        {
+          "node": "state",
+          "note": "At audit_at, one support record is still present and exposed; the account has no admissible observation; one other record belongs to another request by the same user (R15)."
+        },
+        {
+          "node": "rules",
+          "note": "The support record: report it, delete it, verify it absent. The account: verify absent. Status INCOMPLETE."
+        },
+        {
+          "node": "validate",
+          "note": "No errors, no warnings."
+        },
+        {
+          "node": "output",
+          "note": "INCOMPLETE with its steps in order, identical to gold."
+        }
       ]
     },
     {
@@ -33,18 +63,42 @@
         "file": "code/docs/GOLDEN_TRACE.md",
         "item": "case_538 (test split)",
         "more": [
-          { "file": "code/main.py", "what": "write_trace: runs the pipeline and writes the trace" }
+          {
+            "file": "code/main.py",
+            "what": "write_trace: runs the pipeline and writes the trace"
+          }
         ]
       },
       "outcome": "NOT_APPLICABLE with an empty step list. The validator passed it. The test split has no published gold.",
       "steps": [
-        { "node": "input", "note": "Asks to be removed from marketing lists only, and to keep receipts and service messages." },
-        { "node": "media", "note": "Media was read once for the whole run, before any request; nothing here is specific to this case." },
-        { "node": "load", "note": "Evidence was loaded once for the whole run; this request never uses it." },
-        { "node": "identity", "note": "The email resolved to user_536: exact match on the current email." },
-        { "node": "intent", "note": "The agent read the request and its intake rows, then submitted authorizes_deletion false, scope none: a marketing opt-out. The deterministic fallback agrees." },
-        { "node": "validate", "note": "Not asked, so state and rules were skipped. No errors, no warnings." },
-        { "node": "output", "note": "NOT_APPLICABLE, no steps." }
+        {
+          "node": "input",
+          "note": "A request that opts out of marketing messages and asks for nothing to be deleted."
+        },
+        {
+          "node": "media",
+          "note": "Media was read once for the whole run, before any request; nothing here is specific to this case."
+        },
+        {
+          "node": "load",
+          "note": "Evidence was loaded once for the whole run; this request never uses it."
+        },
+        {
+          "node": "identity",
+          "note": "The requester's email resolved to one user: an exact match on the current email."
+        },
+        {
+          "node": "intent",
+          "note": "The agent read the request and its intake rows, then submitted authorizes_deletion false, scope none. The deterministic fallback agrees."
+        },
+        {
+          "node": "validate",
+          "note": "Not asked, so state and rules were skipped. No errors, no warnings."
+        },
+        {
+          "node": "output",
+          "note": "NOT_APPLICABLE, no steps."
+        }
       ]
     }
   ]

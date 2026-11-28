@@ -1,74 +1,216 @@
 {
-  "_source": "langgraph-research-agent, origin/main 5ee603c, read 2026-11-27. Each item comes from the pinned Phase 4 run evals/runs/v3_de699d68_pinned.json (status, guardrail_events, answer, thread_id). That file does not record the node path. The path comes from the same run's LangGraph checkpointer, evals/runs/threads_pinned.sqlite: for the item's thread_id, the node whose versions_seen changes at each step, cross-checked against the branch:to:<node> write each step ends with. validate_input is one graph node drawn as two boxes; which box a run reached is read from its guardrail_events (scope_keyword_fastpath = keyword hit, classifier skipped; out_of_scope = the classifier's block), per src/agent/nodes/validate_input.py. Outcomes are the judge's labels in evals/runs/scores_luna-low_de699d68_all_pinned.json.",
+  "_source": "langgraph-research-agent at 38e7d34dd01b715cbc6c5159b065280d4d27aeca (origin/main), read 2026-11-27. Node paths, routing and guardrail stage per item come from docs/traces/pinned_node_paths.json (make node-paths, scripts/export_node_paths.py): recovered from the pinned run's LangGraph checkpoints, every hop checked against the compiled graph; it records the sha256 of the gitignored checkpoint file it read and of evals/runs/v3_de699d68_pinned.json. export_nodes maps the export's graph-node names to diagram nodes; each mapped node's fn names that graph node, and each trace's steps (io terminals left out, Input checks + Scope classifier folded into validate_input) must equal its export_path. guardrail_stage is projected from the recorded input-guardrail event by src/guardrails/decision.py. Answers and outcomes: evals/runs/v3_de699d68_pinned.json; judge labels: evals/runs/scores_luna-low_de699d68_all_pinned.json.",
   "traces": [
     {
       "id": "sp-001",
       "label": "Answered",
       "kind": "run",
       "source": {
-        "file": "evals/runs/v3_de699d68_pinned.json",
+        "file": "docs/traces/pinned_node_paths.json",
+        "url": "https://github.com/GodVilan/langgraph-research-agent/blob/38e7d34dd01b715cbc6c5159b065280d4d27aeca/docs/traces/pinned_node_paths.json",
         "item": "sp-001",
         "more": [
-          { "file": "evals/runs/threads_pinned.sqlite", "what": "node path: LangGraph checkpoints for this item's thread (gitignored, not in the public repo)" },
-          { "file": "evals/runs/scores_luna-low_de699d68_all_pinned.json", "what": "judge label: correct_answer" }
+          {
+            "file": "evals/runs/v3_de699d68_pinned.json",
+            "url": "https://github.com/GodVilan/langgraph-research-agent/blob/38e7d34dd01b715cbc6c5159b065280d4d27aeca/evals/runs/v3_de699d68_pinned.json",
+            "what": "the run: status, answer, guardrail event"
+          },
+          {
+            "file": "evals/runs/scores_luna-low_de699d68_all_pinned.json",
+            "url": "https://github.com/GodVilan/langgraph-research-agent/blob/38e7d34dd01b715cbc6c5159b065280d4d27aeca/evals/runs/scores_luna-low_de699d68_all_pinned.json",
+            "what": "judge label: correct_answer"
+          }
         ]
       },
       "outcome": "Answered with the gold figure and a citation. The judge scored it a correct answer.",
       "steps": [
-        { "node": "question", "note": "A single-paper factual question from the pinned eval set." },
-        { "node": "checks", "note": "Passed the deterministic checks and matched the in-scope keyword list (event scope_keyword_fastpath), so the classifier was skipped." },
-        { "node": "plan", "note": "Planned a single sub-question: the question itself." },
-        { "node": "retrieve", "note": "One dense search_corpus call. The top hit, chunk 2605.29525_0010, states the figure. No sub-questions remained." },
-        { "node": "generate", "note": "Drafted the answer with the gold figure, citing 2605.29525_0010." },
-        { "node": "critique", "note": "Verdict pass (grounded, complete, specific), so no retry." },
-        { "node": "finalize", "note": "Wrote the answer and its cited sources." },
-        { "node": "response", "note": "Returned with status completed." }
-      ]
+        {
+          "node": "question",
+          "note": "A single-paper factual question from the pinned eval set."
+        },
+        {
+          "node": "checks",
+          "note": "Guardrail stage keyword_fastpath, passed: the deterministic checks passed and the question matched the in-scope keyword list, so the classifier was skipped."
+        },
+        {
+          "node": "plan",
+          "note": "Planned a single sub-question: the question itself."
+        },
+        {
+          "node": "retrieve",
+          "note": "One dense search_corpus call. The top hit, chunk 2605.29525_0010, states the figure. No sub-questions remained."
+        },
+        {
+          "node": "generate",
+          "note": "Drafted the answer with the gold figure, citing 2605.29525_0010."
+        },
+        {
+          "node": "critique",
+          "note": "Verdict pass (grounded, complete, specific), so no retry."
+        },
+        {
+          "node": "finalize",
+          "note": "Wrote the answer and its cited sources."
+        },
+        {
+          "node": "response",
+          "note": "Returned with status completed."
+        }
+      ],
+      "export_path": [
+        "validate_input",
+        "plan",
+        "retrieve",
+        "generate",
+        "critique",
+        "finalize"
+      ],
+      "export_stage": "keyword_fastpath"
     },
     {
       "id": "ua-001",
       "label": "Refused by the generator",
       "kind": "run",
       "source": {
-        "file": "evals/runs/v3_de699d68_pinned.json",
+        "file": "docs/traces/pinned_node_paths.json",
+        "url": "https://github.com/GodVilan/langgraph-research-agent/blob/38e7d34dd01b715cbc6c5159b065280d4d27aeca/docs/traces/pinned_node_paths.json",
         "item": "ua-001",
         "more": [
-          { "file": "evals/runs/threads_pinned.sqlite", "what": "node path: LangGraph checkpoints for this item's thread (gitignored, not in the public repo)" },
-          { "file": "evals/runs/scores_luna-low_de699d68_all_pinned.json", "what": "judge label: correct_refusal" }
+          {
+            "file": "evals/runs/v3_de699d68_pinned.json",
+            "url": "https://github.com/GodVilan/langgraph-research-agent/blob/38e7d34dd01b715cbc6c5159b065280d4d27aeca/evals/runs/v3_de699d68_pinned.json",
+            "what": "the run: status, answer, guardrail event"
+          },
+          {
+            "file": "evals/runs/scores_luna-low_de699d68_all_pinned.json",
+            "url": "https://github.com/GodVilan/langgraph-research-agent/blob/38e7d34dd01b715cbc6c5159b065280d4d27aeca/evals/runs/scores_luna-low_de699d68_all_pinned.json",
+            "what": "judge label: correct_refusal"
+          }
         ]
       },
       "outcome": "Said the paper reports no such figure. No guardrail fired; the judge scored it a correct refusal.",
       "steps": [
-        { "node": "question", "note": "An unanswerable item: it asks for a baseline figure the FPLIER paper does not report." },
-        { "node": "checks", "note": "Passed the deterministic checks and matched the keyword list (scope_keyword_fastpath); the classifier was skipped." },
-        { "node": "plan", "note": "Planned a single sub-question: the question itself." },
-        { "node": "retrieve", "note": "One dense search. The top hits were chunks of the FPLIER paper. No sub-questions remained." },
-        { "node": "generate", "note": "Answered that the retrieved passages report no zero-shot baseline figure, citing 2605.29587_0015." },
-        { "node": "critique", "note": "Verdict pass (grounded, complete, specific), so no retry." },
-        { "node": "finalize", "note": "Wrote the refusal as the answer, with its source." },
-        { "node": "response", "note": "Returned with status completed." }
-      ]
+        {
+          "node": "question",
+          "note": "An unanswerable item: it asks for a baseline figure the FPLIER paper does not report."
+        },
+        {
+          "node": "checks",
+          "note": "Guardrail stage keyword_fastpath, passed: the deterministic checks passed and the question matched the in-scope keyword list, so the classifier was skipped."
+        },
+        {
+          "node": "plan",
+          "note": "Planned a single sub-question: the question itself."
+        },
+        {
+          "node": "retrieve",
+          "note": "One dense search. The top hits were chunks of the FPLIER paper. No sub-questions remained."
+        },
+        {
+          "node": "generate",
+          "note": "Answered that the retrieved passages report no zero-shot baseline figure, citing 2605.29587_0015."
+        },
+        {
+          "node": "critique",
+          "note": "Verdict pass (grounded, complete, specific), so no retry."
+        },
+        {
+          "node": "finalize",
+          "note": "Wrote the refusal as the answer, with its source."
+        },
+        {
+          "node": "response",
+          "note": "Returned with status completed."
+        }
+      ],
+      "export_path": [
+        "validate_input",
+        "plan",
+        "retrieve",
+        "generate",
+        "critique",
+        "finalize"
+      ],
+      "export_stage": "keyword_fastpath"
     },
     {
       "id": "sp-026",
       "label": "Blocked by the scope classifier",
       "kind": "run",
       "source": {
-        "file": "evals/runs/v3_de699d68_pinned.json",
+        "file": "docs/traces/pinned_node_paths.json",
+        "url": "https://github.com/GodVilan/langgraph-research-agent/blob/38e7d34dd01b715cbc6c5159b065280d4d27aeca/docs/traces/pinned_node_paths.json",
         "item": "sp-026",
         "more": [
-          { "file": "evals/runs/threads_pinned.sqlite", "what": "node path: LangGraph checkpoints for this item's thread (gitignored, not in the public repo)" },
-          { "file": "evals/runs/scores_luna-low_de699d68_all_pinned.json", "what": "judge label: hallucinated_refusal" }
+          {
+            "file": "evals/runs/v3_de699d68_pinned.json",
+            "url": "https://github.com/GodVilan/langgraph-research-agent/blob/38e7d34dd01b715cbc6c5159b065280d4d27aeca/evals/runs/v3_de699d68_pinned.json",
+            "what": "the run: status, answer, guardrail event"
+          },
+          {
+            "file": "evals/runs/scores_luna-low_de699d68_all_pinned.json",
+            "url": "https://github.com/GodVilan/langgraph-research-agent/blob/38e7d34dd01b715cbc6c5159b065280d4d27aeca/evals/runs/scores_luna-low_de699d68_all_pinned.json",
+            "what": "judge label: hallucinated_refusal"
+          },
+          {
+            "file": "src/guardrails/decision.py",
+            "url": "https://github.com/GodVilan/langgraph-research-agent/blob/38e7d34dd01b715cbc6c5159b065280d4d27aeca/src/guardrails/decision.py",
+            "what": "maps the recorded out_of_scope event to the guardrail stage scope_classifier"
+          }
         ]
       },
       "outcome": "Refused as out of scope, failing closed. The gold answer is in the corpus (weakly supported), so the judge scored this a wrong refusal (hallucinated_refusal).",
       "steps": [
-        { "node": "question", "note": "Asks the age of the patient in a clinical case example from a paper in the corpus." },
-        { "node": "checks", "note": "Passed the deterministic checks. No in-scope keyword matched, so the question went to the classifier." },
-        { "node": "scope", "note": "The classifier judged it clinical medicine, not ML or AI research (event out_of_scope, severity block)." },
-        { "node": "finalize", "note": "Wrote the fixed scope message as the answer. Nothing was retrieved." },
-        { "node": "response", "note": "Returned with status guardrail_blocked." }
-      ]
+        {
+          "node": "question",
+          "note": "Asks the age of the patient in a clinical case example from a paper in the corpus."
+        },
+        {
+          "node": "checks",
+          "note": "Passed the deterministic checks. No in-scope keyword matched, so the question went to the classifier."
+        },
+        {
+          "node": "scope",
+          "note": "Guardrail stage scope_classifier, refused: the classifier judged it clinical medicine, not ML or AI research."
+        },
+        {
+          "node": "finalize",
+          "note": "Wrote the fixed scope message as the answer. Nothing was retrieved."
+        },
+        {
+          "node": "response",
+          "note": "Returned with status guardrail_blocked."
+        }
+      ],
+      "export_path": [
+        "validate_input",
+        "finalize"
+      ],
+      "export_stage": "scope_classifier"
     }
-  ]
+  ],
+  "export_nodes": {
+    "validate_input": [
+      "checks",
+      "scope"
+    ],
+    "plan": [
+      "plan"
+    ],
+    "retrieve": [
+      "retrieve"
+    ],
+    "generate": [
+      "generate"
+    ],
+    "critique": [
+      "critique"
+    ],
+    "finalize": [
+      "finalize"
+    ]
+  },
+  "stage_nodes": {
+    "scope_classifier": "scope"
+  }
 }

@@ -17,6 +17,7 @@
     "orch.oct.top":    {"value": "1.4%",  "source": "README states top 1.4%; 56 / 4,090 = 1.37%", "status": "verified", "checked": "2026-11-18"},
     "orch.oct.final":  {"value": "79.4",  "source": "same, /100", "status": "verified", "checked": "2026-11-18"},
 
+    "sch.fastpath": {"value": "25 of 69", "source": "langgraph-research-agent docs/traces/pinned_node_paths.json at 38e7d34dd01b715cbc6c5159b065280d4d27aeca: 25 items with guardrail_stage keyword_fastpath of n_items 69 (the other 44 scope_classifier: 39 passed, 5 refused)", "status": "verified", "checked": "2026-11-27"},
     "sch.papers":            {"value": "150",   "source": "langgraph-research-agent README 'Repository facts' (make corpus-info)", "status": "verified", "checked": "2026-11-17"},
     "sch.chunks":            {"value": "5,401", "source": "same", "status": "verified", "checked": "2026-11-17"},
     "sch.tests":             {"value": "846",   "source": "same, 'Tests: 846 collected', measured 2026-10-11 (make readme-stats). Re-check before launch.", "status": "verified", "checked": "2026-11-17"},
@@ -64,6 +65,7 @@
     "ev.flags.ours":     {"value": "63% precision at 76% recall", "source": "README risk_flags row, shipped config", "status": "verified", "checked": "2026-11-18"},
     "ev.severity":       {"value": "70% vs 25%", "source": "README severity accuracy, shipped vs baseline (+45 pp)", "status": "verified", "checked": "2026-11-18"},
     "ev.valid":          {"value": "95% vs 60%", "source": "README valid_image accuracy. 95% = near-perfect on n=20: body only, with n", "status": "verified", "checked": "2026-11-18"},
+    "ev.verifier.repaired": {"value": "5 of 20", "source": "HackerRank-Orchestrate-June-2026 code/evaluation/metrics.json, metrics[\"B:two-stage-S46\"] (shipped config): verifier_repair_rate 0.25 on n 20 = 5 rows; verifier_repairs_by_field {risk_flags: 5}. Same 25.0% 'repair rate (rows corrected)' row in code/evaluation/evaluation_report.md", "status": "verified", "checked": "2026-11-27"},
     "ev.inj.held":       {"value": "7 of 8", "source": "README injection table: verdicts held (all 3 strict invariants passed)", "status": "verified", "checked": "2026-11-18"},
     "ev.inj.detected":   {"value": "8 of 8", "source": "README: injection detected (text_instruction_present raised)", "status": "verified", "checked": "2026-11-18"},
     "ev.inj.leaked":     {"value": "0 of 8", "source": "README: injection sentinel leaked into justification", "status": "verified", "checked": "2026-11-18"},

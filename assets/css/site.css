@@ -776,7 +776,9 @@ pre code { font-size: inherit; }
 
 /* Recorded runs (scripts/traces.mjs): the no-JS text version of each trace through the diagram.
    Each run's steps reuse the step-list rows. */
-.runs-intro, .runs-none { max-width: 780px; font-size: 15px; color: var(--ink-2); }
+.runs-intro, .runs-none, .runs-note { max-width: 780px; font-size: 15px; color: var(--ink-2); }
+.runs-note { margin-top: 20px; }
+.runs-note code { overflow-wrap: anywhere; }
 .runs-list { margin-top: 20px; display: grid; gap: 32px; }
 .run { min-width: 0; padding-top: 14px; border-top: 3px solid var(--ink); }
 .run-label { font-size: 17px; line-height: 1.35; }
