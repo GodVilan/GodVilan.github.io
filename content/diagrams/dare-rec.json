@@ -5,11 +5,11 @@
   "breaks": [2],
   "nodes": [
     { "id": "ratings", "label": "Ratings", "kind": "io", "col": 0, "row": 0 },
-    { "id": "split", "label": "Holdout split", "sub": "random, per user", "kind": "code", "col": 0, "row": 1 },
-    { "id": "base", "label": "Base models", "sub": "EASE, LightGCN, iALS", "kind": "model", "col": 0, "row": 2 },
-    { "id": "blend", "label": "Blend scores", "sub": "weights by grid search", "kind": "code", "col": 0, "row": 3 },
-    { "id": "mmr", "label": "MMR re-rank", "sub": "genre diversity", "kind": "code", "col": 0, "row": 4 },
-    { "id": "eval", "label": "Evaluate", "sub": "held-out ratings", "kind": "code", "col": 0, "row": 5 }
+    { "id": "split", "label": "Holdout split", "sub": "random, per user", "kind": "code", "file": "src/data_processing.py", "fn": "split_data_holdout", "col": 0, "row": 1 },
+    { "id": "base", "label": "Base models", "sub": "EASE, LightGCN, iALS", "kind": "model", "file": "src/models.py", "fn": "TemporalEASE, ImplicitALS, LightGCN (src/trainer.py train_lightgcn)", "col": 0, "row": 2 },
+    { "id": "blend", "label": "Blend scores", "sub": "weights by grid search", "kind": "code", "file": "src/models.py", "fn": "DAREnsemble.fit", "col": 0, "row": 3 },
+    { "id": "mmr", "label": "MMR re-rank", "sub": "genre diversity", "kind": "code", "file": "src/models.py", "fn": "MMRReranker", "col": 0, "row": 4 },
+    { "id": "eval", "label": "Evaluate", "sub": "held-out ratings", "kind": "code", "file": "src/run_experiment.py", "fn": "evaluate_score_matrix", "col": 0, "row": 5 }
   ],
   "edges": [
     { "from": "ratings", "to": "split", "conditional": false },

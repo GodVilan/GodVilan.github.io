@@ -4,6 +4,7 @@
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, dirname, relative, sep, posix as pp } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { validateTraces, nodeDetailErrors, diagramData } from './traces.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -195,6 +196,72 @@ function checkMeta(rel, html, title, desc, canon) {
   if (rel.startsWith('work/') && !types.includes('CreativeWork')) err(rel, 'case study needs a JSON-LD CreativeWork');
 }
 
+// ---- D1 (DYNAMIC.md): traces and node details. For each page: inline scripts are data only; a
+// page with diagrams has exactly one diagram-data block that matches content/ exactly; every
+// diagram's content files are valid (node file/fn, trace nodes, edges, sources); and its
+// "Recorded runs" list shows every trace (label, source file and item, outcome, steps in order).
+const jsonStrings = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(jsonStrings) : []);
+const textNorm = (s) => decode(String(s).replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim().toLowerCase();
+function checkTraces(rel, html, slugs) {
+  for (const m of html.matchAll(/<script\b([^>]*)>/gi)) {
+    const type = (m[1].match(/\stype\s*=\s*"([^"]*)"/i) || [])[1];
+    if (!/\ssrc\s*=/i.test(m[1]) && !['application/json', 'application/ld+json'].includes(type)) err(rel, `inline <script${m[1]}> is not a data block (CSP: script-src 'self'; scripts load from files)`);
+  }
+  const blocks = [...html.matchAll(/<script\b([^>]*)\bid="diagram-data"([^>]*)>([\s\S]*?)<\/script>/gi)];
+  if (!slugs.length) { if (blocks.length) err(rel, 'has a diagram-data block but no diagram'); return; }
+  if (blocks.length !== 1) { err(rel, `needs exactly one <script id="diagram-data"> (has ${blocks.length})`); return; }
+  const [, pre, post, body] = blocks[0];
+  if (!/\stype="application\/json"/.test(pre + post) || /\ssrc\s*=/i.test(pre + post)) err(rel, 'diagram-data must be <script type="application/json"> with no src');
+  if (/<\/?script/i.test(body)) err(rel, 'diagram-data contains a raw "<script" or "</script" (escape "<")');
+  let data;
+  try { data = JSON.parse(body); } catch (e) { err(rel, `diagram-data does not parse: ${e.message}`); return; }
+  const prose = jsonStrings(data).join(' \n ');
+  for (const re of BANNED) { const m = re.exec(prose); if (m) err(rel, `banned word "${m[0]}" in diagram-data: "${snippet(prose, m.index, m[0].length)}"`); }
+  for (const slug of Object.keys(data.diagrams ?? {})) if (!slugs.includes(slug)) err(rel, `diagram-data has "${slug}", which the page does not draw`);
+  for (const slug of slugs) {
+    const where = `content/traces/${slug}.json`;
+    let spec, traces;
+    try { spec = JSON.parse(readFileSync(join(ROOT, 'content', 'diagrams', `${slug}.json`), 'utf8')); } catch (e) { err(`content/diagrams/${slug}.json`, e.message); continue; }
+    try { traces = JSON.parse(readFileSync(join(ROOT, where), 'utf8')); } catch (e) { err(where, existsSync(join(ROOT, where)) ? e.message : 'missing: every diagram needs a traces file'); continue; }
+    for (const m of nodeDetailErrors(spec)) err(`content/diagrams/${slug}.json`, m);
+    const bad = validateTraces(spec, traces);
+    for (const m of bad) err(where, m);
+    if (bad.length) continue;
+    const got = data.diagrams?.[slug];
+    if (!got) { err(rel, `diagram-data has no entry for "${slug}"`); continue; }
+    for (const [id, n] of Object.entries(got.nodes ?? {})) if (n.kind !== 'io' && (!n.file || !n.fn)) err(rel, `diagram-data: node "${slug}/${id}" has no file or fn`);
+    if (JSON.stringify(got) !== JSON.stringify(diagramData(spec, traces))) err(rel, `diagram-data for "${slug}" differs from content/diagrams and ${where} (stale build?)`);
+
+    // The no-JS list.
+    const sec = html.match(new RegExp(`<section class="runs" aria-labelledby="runs-${slug}">([\\s\\S]*?)</section>`));
+    if (!sec) { err(rel, `diagram "${slug}" has no "Recorded runs" section (id runs-${slug})`); continue; }
+    if (!traces.traces.length) {
+      if (!textNorm(sec[1]).includes(textNorm(traces.none))) err(rel, `"${slug}" has no traces, and the page does not say why (the "none" text)`);
+      continue;
+    }
+    const runs = sec[1].split(/(?=<li class="run" )/).slice(1);
+    const shown = runs.map((r) => (r.match(/^<li class="run" id="run-[^"]*" data-trace="([^"]*)"/) || [])[1]);
+    const want = traces.traces.map((t) => t.id);
+    if (shown.join() !== want.join()) { err(rel, `"${slug}" Recorded runs shows [${shown.join(', ')}], traces file has [${want.join(', ')}]`); continue; }
+    const label = Object.fromEntries(spec.nodes.map((n) => [n.id, n.label]));
+    traces.traces.forEach((t, i) => {
+      const r = runs[i];
+      const meta = textNorm(r.split('<ol class="steps run-steps"')[0]);
+      for (const [what, v] of [['label', t.label], ['source file', t.source.file], ['source item', t.source.item], ['outcome', t.outcome]]) {
+        if (!meta.includes(textNorm(v))) err(rel, `"${slug}" run "${t.id}" does not show its ${what}: "${v}"`);
+      }
+      const ol = r.match(/<ol class="steps run-steps"[^>]*>([\s\S]*?)<\/ol>/);
+      const items = ol ? [...ol[1].matchAll(/<li data-node="([^"]*)">([\s\S]*?)<\/li>/g)] : [];
+      if (items.length !== t.steps.length) { err(rel, `"${slug}" run "${t.id}" lists ${items.length} steps, the trace has ${t.steps.length}`); return; }
+      t.steps.forEach((s, k) => {
+        const [, node, li] = items[k];
+        const txt = textNorm(li);
+        if (node !== s.node || !txt.includes(textNorm(label[s.node])) || !txt.includes(textNorm(s.note))) err(rel, `"${slug}" run "${t.id}", step ${k + 1} does not show ${s.node} and its note`);
+      });
+    });
+  }
+}
+
 // ---- pages: structure, links, weight
 let linksChecked = 0;
 let externalSkipped = 0;
@@ -244,6 +311,7 @@ for (const rel of htmlFiles) {
       }
     }
   }
+  checkTraces(rel, html, [...new Set(diagrams.map((d) => d[1]))]);
   // The latin font subset has no arrows: links and buttons use the SVG in src/partials/arrow.html.
   for (const m of html.matchAll(/<(a|button)\b[^>]*>([\s\S]*?)<\/\1>/gi)) {
     if (/[←→]|&(larr|rarr);/.test(m[2])) err(rel, `text arrow inside <${m[1]}> at line ${lineOf(html, m.index)}; use <!-- @include arrow -->`);

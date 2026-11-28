@@ -59,7 +59,26 @@ eval numbers, and what went wrong.
 - **Fonts self-hosted** in `assets/fonts/` (woff2, latin subset, OFL licences committed): League
   Gothic (display), Instrument Sans (body), JetBrains Mono (labels and data). No Google Fonts
   request at runtime.
-- **JavaScript:** none required. Every page must work with JS disabled.
+- **JavaScript:** allowed as progressive enhancement only (Srikanth, 2026-11-27): one
+  zero-dependency file, `assets/js/site.js`, deferred, under 10 KB gzipped, loaded from 'self'
+  (CSP stays `script-src 'self'`). Every page must still read fully with JS off.
+- **Rules for every D phase** (dynamic layer, `docs/redesign/DYNAMIC.md`):
+  1. *Progressive enhancement.* With JS off every page reads fully: diagrams stay static and each
+     recorded run also appears as a text list. JS only adds behaviour; it never reveals content
+     that CSS hid.
+  2. *Content is never hidden by default.* No `opacity: 0` or offscreen start state in CSS. An
+     entrance state is set by JS, and only when motion is allowed, just before it animates.
+  3. *Reduced motion.* Under `prefers-reduced-motion: reduce`: no entrance motion, no looping
+     motion; a trace highlights its path instantly, with no drawing.
+  4. *Every trace is evidence.* A highlighted path comes from a recorded run or a test fixture,
+     named by file and item id in `content/traces/<slug>.json`. The build fails if a trace uses a
+     node or edge that isn't in that project's diagram, or has no source.
+  5. *One small script:* `assets/js/site.js` as above. Animations live in site.css, inside
+     `@media (prefers-reduced-motion: no-preference)`.
+  6. *Budgets.* Lighthouse mobile performance ≥95 on `/` and every case study, CLS 0, axe 0
+     violations, every control reachable and usable by keyboard.
+  7. *Looping motion must be pausable* (WCAG 2.2.2): a visible Pause/Play button; runs only while
+     on screen and the tab is visible; off under reduced motion.
 - **Hosting:** Vercel (existing project). `cleanUrls: true`, `trailingSlash: false`.
 - **Video (later):** self-hosted MP4 + poster + `.vtt` captions + text transcript. Until it exists,
   the case study shows the static screenshot from the Scholium repo (`docs/img/landing.png`,
@@ -88,6 +107,49 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 `repeating-linear-gradient(-45deg, paper 0 14px, ink 14px 28px)`, decorative and `aria-hidden`.
 
 ## 6. Status — update at the end of every phase
+
+**Phase D1 (traces and step details, DYNAMIC.md): built 2026-11-27, NOT fully complete: one
+Evidence Review trace is missing (below). Awaiting Srikanth's decisions and commit.** Done on
+`main` (the branch checked out; redesign-flat was already merged). Clean `rm -rf dist .build &&
+npm run build && npm run check`: 0 errors, 0 warnings.
+- **§4:** the JS rule is replaced (site.js allowed as progressive enhancement) and the seven D-phase
+  rules are added.
+- **Node details:** every non-io node in `content/diagrams/*.json` has `file` and `fn`, checked
+  against each repo (DARE-Rec against origin/main 0431a3f; the local checkout is 20 behind).
+  diagram.mjs fails the build on a non-io node without them.
+- **Traces** (`content/traces/<slug>.json`; `scripts/traces.mjs` validates and renders). Each has
+  id, label, `kind` (run | fixture), `source {file, item, more?}`, outcome, `steps [{node, note}]`.
+  The build fails on: an unknown node, consecutive steps with no edge (a repeat needs a self-loop),
+  no source/file/item, an empty note, a bad kind, a duplicate id, a missing traces file, an empty
+  list without `none`, `@diagram` without `@runs` or the reverse.
+  - Scholium: sp-001, ua-001, sp-026 from `evals/runs/v3_de699d68_pinned.json`. That file has no
+    node path; the path is from the run's LangGraph checkpointer `evals/runs/threads_pinned.sqlite`
+    (versions_seen per step, cross-checked with the `branch:to:` writes). **That sqlite is
+    gitignored (9 MB), so visitors can't check the path**; the page says so. The Input checks /
+    Scope classifier split comes from each item's guardrail_events. sp-026's judge label is
+    hallucinated_refusal (gold answer in the corpus); its outcome says so.
+  - Evidence Review: case_004 from `code/evaluation/injection_report.md` (twin held).
+    **Missing: a claim the verifier repaired.** No eval output records repairs per claim
+    (evaluation/main.py saves only totals; output.csv and sample_diffs.csv are gitignored and
+    record predicted vs expected). Not traced; needs Srikanth.
+  - MedsGuard: golden fixtures S01 (G01+G02, taken), S03/G04 (skipped), S13/G15 (guest refused),
+    kind `fixture`. test_harness.py asserts their exact trajectories against the running app; no
+    harness result is stored.
+  - Deletion Audit: case_07 and case_538 from `code/docs/GOLDEN_TRACE.md`. **case_538 is from the
+    test split**: the 32 public samples have no non-deletion request.
+  - DARE-Rec: `"traces": []` with a `none` sentence, shown on the page.
+- **Pages:** `<!-- @runs slug -->` after "What each step does" renders "Recorded runs" (h4; per
+  trace an h5 label, Source, Outcome, the steps as `ol.steps`). One `<script type="application/json"
+  id="diagram-data">` before `</body>` (nodes with file/fn, edges, traces; `<` escaped), 1.4–5.9 KB.
+- **check.mjs:** re-validates the content files; requires exactly one data block per diagram page,
+  type application/json, no src, equal to what content/ produces; every inline `<script>` must be a
+  data block; banned words inside the data; the Recorded runs list shows every trace in order with
+  label, source file and item, outcome, and each step's node and note (or the `none` text).
+- **Negative tests:** 14 build and 17 check failures, each on a scratch copy, each fired with its
+  message; a repeated node along the Retrieve self-loop passes.
+- **Browser:** all 5 case pages at 320, 375/768 (MedsGuard, Scholium) and 1440 (Scholium): no page
+  overflow, nothing past the viewport, no spilling text, headings in order, lowest contrast in the
+  section 6.40:1. Not re-run: Lighthouse and axe.
 
 **Phase 7 (QA): complete 2026-11-27, awaiting Srikanth's commit (Phase 6 is not committed
 either; both are in the working tree).** Final clean `rm -rf dist .build && npm run build &&
@@ -475,6 +537,8 @@ The footer links `/llms.txt` since Phase 6; it has no work-authorization line (d
 | 6 SEO, meta, OG image, llms.txt | complete 2026-11-27, check passes, awaiting commit |
 | 7 QA + launch checklist | QA complete 2026-11-27 (Lighthouse ≥97, axe 0, 42 width checks clean), awaiting commit; launch steps are Srikanth's |
 | 8 Video (after the recording) | not started |
+| D1 Traces and step details | built 2026-11-27, check passes; one Evidence Review trace (verifier repair) missing, awaiting Srikanth |
+| D2–D4 Dynamic layer | not started |
 
 **Decided 2026-11-26:** work authorization is NOT shown anywhere on the site (`me.workauth` must stay unused). Location is shown as **"United States" only**: never a city or state anywhere (pages, meta, JSON-LD, llms.txt, OG image). This rule is about where Srikanth lives. An institution's own location (University of Central Missouri, Warrensburg, MO, on the résumé) is fine; do not flag or remove it. All four Orchestrate entries were solo. **Open inputs from Srikanth:** MedsGuard red-team counts (only once a real suite exists); updated résumé
 PDF (the current one quotes retracted numbers); the screen recording; repo renames (yes/no).

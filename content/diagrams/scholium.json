@@ -9,13 +9,13 @@
   ],
   "nodes": [
     { "id": "question", "label": "Question", "kind": "io", "col": 0, "row": 0 },
-    { "id": "checks", "label": "Input checks", "sub": "deterministic rules", "kind": "code", "col": 0, "row": 1 },
-    { "id": "scope", "label": "Scope classifier", "sub": "sampling pinned", "kind": "model", "col": 0, "row": 2 },
-    { "id": "plan", "label": "Plan sub-questions", "sub": "bounded by counters", "kind": "model", "col": 0, "row": 3 },
-    { "id": "retrieve", "label": "Retrieve", "sub": "FAISS, BM25 fallback", "kind": "code", "col": 0, "row": 4 },
-    { "id": "generate", "label": "Answer or refuse", "sub": "cites retrieved chunks", "kind": "model", "col": 0, "row": 5 },
-    { "id": "critique", "label": "Critique", "sub": "error is never a pass", "kind": "model", "col": 0, "row": 6 },
-    { "id": "finalize", "label": "Finalize", "sub": "one exit, one shape", "kind": "code", "col": 0, "row": 7 },
+    { "id": "checks", "label": "Input checks", "sub": "deterministic rules", "kind": "code", "file": "src/agent/nodes/validate_input.py", "fn": "validate_input (length, encoding and injection checks; scope keyword list)", "col": 0, "row": 1 },
+    { "id": "scope", "label": "Scope classifier", "sub": "sampling pinned", "kind": "model", "file": "src/agent/nodes/validate_input.py", "fn": "validate_input (scope classifier: call_structured with ScopeVerdict)", "col": 0, "row": 2 },
+    { "id": "plan", "label": "Plan sub-questions", "sub": "bounded by counters", "kind": "model", "file": "src/agent/nodes/plan.py", "fn": "plan", "col": 0, "row": 3 },
+    { "id": "retrieve", "label": "Retrieve", "sub": "FAISS, BM25 fallback", "kind": "code", "file": "src/agent/nodes/retrieve.py", "fn": "make_retrieve.retrieve", "col": 0, "row": 4 },
+    { "id": "generate", "label": "Answer or refuse", "sub": "cites retrieved chunks", "kind": "model", "file": "src/agent/nodes/generate.py", "fn": "generate", "col": 0, "row": 5 },
+    { "id": "critique", "label": "Critique", "sub": "error is never a pass", "kind": "model", "file": "src/agent/nodes/critique.py", "fn": "critique", "col": 0, "row": 6 },
+    { "id": "finalize", "label": "Finalize", "sub": "one exit, one shape", "kind": "code", "file": "src/agent/nodes/finalize.py", "fn": "finalize", "col": 0, "row": 7 },
     { "id": "response", "label": "Response", "kind": "io", "col": 0, "row": 8 }
   ],
   "edges": [

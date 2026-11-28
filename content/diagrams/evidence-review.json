@@ -5,10 +5,10 @@
   "breaks": [4],
   "nodes": [
     { "id": "claim", "label": "Claim", "kind": "io", "col": 0, "row": 0 },
-    { "id": "normalize", "label": "Normalize images", "sub": "PNG; EXIF set aside", "kind": "code", "col": 0, "row": 1 },
-    { "id": "perceive", "label": "Read each photo", "sub": "told the object only", "kind": "model", "col": 0, "row": 2 },
-    { "id": "reconcile", "label": "Decide the claim", "sub": "text only, no photos", "kind": "model", "col": 0, "row": 3 },
-    { "id": "verify", "label": "Verifier", "sub": "enums and invariants", "kind": "code", "col": 0, "row": 4 },
+    { "id": "normalize", "label": "Normalize images", "sub": "PNG; EXIF set aside", "kind": "code", "file": "code/data_layer.py", "fn": "normalize_image", "col": 0, "row": 1 },
+    { "id": "perceive", "label": "Read each photo", "sub": "told the object only", "kind": "model", "file": "code/perception.py", "fn": "PerceptionEngine.analyze_image", "col": 0, "row": 2 },
+    { "id": "reconcile", "label": "Decide the claim", "sub": "text only, no photos", "kind": "model", "file": "code/reconcile.py", "fn": "ReconciliationEngine.reconcile", "col": 0, "row": 3 },
+    { "id": "verify", "label": "Verifier", "sub": "enums and invariants", "kind": "code", "file": "code/verifier.py", "fn": "verify", "col": 0, "row": 4 },
     { "id": "verdict", "label": "Verdict row", "kind": "io", "col": 0, "row": 5 }
   ],
   "edges": [

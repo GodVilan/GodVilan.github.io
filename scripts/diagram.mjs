@@ -5,7 +5,8 @@
 //               lines at the rows listed in `breaks`; CSS shows one of the two
 //
 // Spec: { title, summary?, breaks?: [row, ...], horizontal?: false (top-down only, every width),
-//         nodes: [{id, label, sub?, kind: model|code|store|io, col, row}],
+//         nodes: [{id, label, sub?, kind: model|code|store|io, col, row, file, fn}],
+//         (file and fn, the code that runs the step, are required on every node but io terminals),
 //         edges: [{from, to, label?, conditional: bool, side?: left|right, lane?: n, tone?: "refusal"}] }
 // Routing, top-down (left-to-right in brackets):
 //   self-loop                    right side of the node   [on top]
@@ -19,6 +20,8 @@
 // Presentation attributes only (CSP style-src 'self'), no animation, role="img", and a <desc>
 // generated from the edges so it names every branch. The h layout must keep node labels at
 // >= 14px in the 1136px content column, or the build fails and asks for another break.
+
+import { nodeDetailErrors } from './traces.mjs';
 
 const C = { paper: '#F3F0E9', ink: '#111111', ink2: '#2A2824', muted: '#5A5650', mutedDark: '#A8A39A', onInk: '#D9D4C9', card: '#FFFFFF', accent: '#C8371D', accentText: '#B3301A' };
 const SANS = "'Instrument Sans', system-ui, sans-serif";
@@ -63,6 +66,7 @@ function validate(spec) {
     ids.add(n.id);
     cells.add(`${n.col},${n.row}`);
   }
+  errors.push(...nodeDetailErrors(spec));
   for (const e of edges) {
     if (!ids.has(e.from) || !ids.has(e.to)) errors.push(`edge ${e.from} -> ${e.to} names an unknown node`);
     if (typeof e.conditional !== 'boolean') errors.push(`edge ${e.from} -> ${e.to} needs "conditional": true|false`);

@@ -5,15 +5,15 @@
   "horizontal": false,
   "nodes": [
     { "id": "statement", "label": "Statement", "kind": "io", "col": 0, "row": 0 },
-    { "id": "parse", "label": "Parse", "sub": "Gemini; regex fallback", "kind": "model", "col": 0, "row": 1 },
-    { "id": "check", "label": "Check and slot", "sub": "on schedule, or ask", "kind": "code", "col": 0, "row": 2 },
-    { "id": "referee", "label": "Referee", "sub": "screens the question", "kind": "model", "col": 0, "row": 3 },
+    { "id": "parse", "label": "Parse", "sub": "Gemini; regex fallback", "kind": "model", "file": ".agents/skills/medication_tracker/scripts/process_log.py", "fn": "ParseInputNode.execute (Gemini call, regex fallback)", "col": 0, "row": 1 },
+    { "id": "check", "label": "Check and slot", "sub": "on schedule, or ask", "kind": "code", "file": ".agents/skills/medication_tracker/scripts/process_log.py", "fn": "ParseInputNode.execute (re-validation) and ResolveScheduleNode.execute", "col": 0, "row": 2 },
+    { "id": "referee", "label": "Referee", "sub": "screens the question", "kind": "model", "file": "policy_server.py", "fn": "semantic_gate_referee", "col": 0, "row": 3 },
     { "id": "question", "label": "Question", "kind": "io", "col": 0, "row": 4 },
-    { "id": "policy", "label": "Policy screen", "sub": "role, skill, PII", "kind": "code", "col": 0, "row": 5 },
-    { "id": "sign", "label": "Sign token", "sub": "signed args, one use", "kind": "code", "col": 0, "row": 6 },
+    { "id": "policy", "label": "Policy screen", "sub": "role, skill, PII", "kind": "code", "file": "policy_server.py", "fn": "intercept_request", "col": 0, "row": 5 },
+    { "id": "sign", "label": "Sign token", "sub": "signed args, one use", "kind": "code", "file": "app.py", "fn": "log_medication (status taken: sign_payload)", "col": 0, "row": 6 },
     { "id": "confirm", "label": "Person confirms", "kind": "io", "col": 0, "row": 7 },
-    { "id": "verify", "label": "Verify token", "sub": "TTL, subject, policy", "kind": "code", "col": 0, "row": 8 },
-    { "id": "write", "label": "SQLite write", "sub": "dedup, HMAC hash", "kind": "code", "col": 0, "row": 9 },
+    { "id": "verify", "label": "Verify token", "sub": "TTL, subject, policy", "kind": "code", "file": "app.py", "fn": "log_medication (confirmation_token branch: verify_token, jti claim, intercept_request)", "col": 0, "row": 8 },
+    { "id": "write", "label": "SQLite write", "sub": "dedup, HMAC hash", "kind": "code", "file": "mcp_server.py", "fn": "handle_tools_call (log_medication_intake)", "col": 0, "row": 9 },
     { "id": "response", "label": "Response", "kind": "io", "col": 0, "row": 10 }
   ],
   "edges": [

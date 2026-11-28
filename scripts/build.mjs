@@ -9,6 +9,9 @@
 // also sets {{page.url}} and {{page.canonical}}. `sitemap: no` keeps a page out of sitemap.xml.
 // {{site.origin}} and {{site.year}} are global. Unknown ids of any kind fail the build.
 // <!-- @diagram slug --> renders content/diagrams/<slug>.json as inline SVG (scripts/diagram.mjs).
+// <!-- @runs slug --> renders content/traces/<slug>.json as the "Recorded runs" list (scripts/traces.mjs).
+// Every @diagram needs its @runs on the same page and the reverse; a page with diagrams gets one
+// <script type="application/json" id="diagram-data"> before </body> (data for site.js, never run).
 // <!-- @jsonld --> (in head.html) becomes the page's JSON-LD, chosen by front matter `schema:`:
 // `person` (homepage only) or `creativework` (case studies); nothing when unset. Person data
 // comes from content/person.json. `og_type:` sets og:type (default "website").
@@ -20,6 +23,7 @@ import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, readdirSync, ex
 import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderDiagram } from './diagram.mjs';
+import { validateTraces, renderRuns, diagramData, dataBlock } from './traces.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -122,6 +126,27 @@ function jsonLd(meta, page, rel, used) {
   }
   return `<script type="application/ld+json">\n${JSON.stringify(data, null, 2).replace(/</g, '\\u003c')}\n</script>`;
 }
+// A diagram spec and its traces. Trace errors fail the build; a missing traces file too.
+const diagramCache = new Map();
+function loadDiagram(slug, rel) {
+  if (diagramCache.has(slug)) return diagramCache.get(slug);
+  const src = join(ROOT, 'content', 'diagrams', `${slug}.json`);
+  if (!existsSync(src)) { errors.push(`${rel}: unknown diagram "${slug}" (no content/diagrams/${slug}.json)`); return null; }
+  let spec;
+  try { spec = JSON.parse(readFileSync(src, 'utf8')); } catch (e) { errors.push(`content/diagrams/${slug}.json: ${e.message}`); return null; }
+  const tsrc = join(ROOT, 'content', 'traces', `${slug}.json`);
+  let traces = null;
+  if (!existsSync(tsrc)) errors.push(`content/traces/${slug}.json: missing (every diagram needs its traces file; give "traces": [] and "none" if it has none)`);
+  else {
+    try { traces = JSON.parse(readFileSync(tsrc, 'utf8')); } catch (e) { errors.push(`content/traces/${slug}.json: ${e.message}`); }
+    const bad = traces ? validateTraces(spec, traces) : [];
+    errors.push(...bad.map((m) => `content/traces/${slug}.json: ${m}`));
+    if (bad.length) traces = null;
+  }
+  const out = { spec, traces };
+  diagramCache.set(slug, out);
+  return out;
+}
 const manifest = { builtAt: new Date().toISOString(), pages: {} };
 const sitemap = [];
 
@@ -152,15 +177,28 @@ for (const file of walk(PAGES).filter(notJunk).sort()) {
 
   let html = includes(body, rel);
   html = html.replace(/<!--\s*@jsonld\s*-->/g, () => jsonLd(meta, page, rel, used));
+  const drawn = new Map(); // slug -> { spec, traces } for this page
   html = html.replace(/<!--\s*@diagram\s+([A-Za-z0-9_-]+)\s*-->/g, (_, slug) => {
-    const src = join(ROOT, 'content', 'diagrams', `${slug}.json`);
-    if (!existsSync(src)) { errors.push(`${rel}: unknown diagram "${slug}" (no content/diagrams/${slug}.json)`); return ''; }
-    let spec;
-    try { spec = JSON.parse(readFileSync(src, 'utf8')); } catch (e) { errors.push(`content/diagrams/${slug}.json: ${e.message}`); return ''; }
-    const { svg, errors: bad } = renderDiagram(spec, slug);
+    const loaded = loadDiagram(slug, rel);
+    if (!loaded) return '';
+    drawn.set(slug, loaded);
+    const { svg, errors: bad } = renderDiagram(loaded.spec, slug);
     errors.push(...bad.map((m) => `content/diagrams/${slug}.json: ${m}`));
     return svg;
   });
+  const listed = new Set();
+  html = html.replace(/<!--\s*@runs\s+([A-Za-z0-9_-]+)\s*-->/g, (_, slug) => {
+    listed.add(slug);
+    const d = drawn.get(slug);
+    if (!d) { errors.push(`${rel}: <!-- @runs ${slug} --> without <!-- @diagram ${slug} --> before it`); return ''; }
+    return d.traces ? renderRuns(d.spec, d.traces, slug) : '';
+  });
+  for (const slug of drawn.keys()) if (!listed.has(slug)) errors.push(`${rel}: diagram "${slug}" has no <!-- @runs ${slug} --> (the no-JS list of its recorded runs)`);
+  if (drawn.size) {
+    const data = Object.fromEntries([...drawn].filter(([, d]) => d.traces).map(([slug, d]) => [slug, diagramData(d.spec, d.traces)]));
+    if (!/<\/body>/i.test(html)) errors.push(`${rel}: has a diagram but no </body> for its data block`);
+    html = html.replace(/<\/body>/i, `${dataBlock(data)}\n</body>`);
+  }
   html = html.replace(/\{\{\s*(page|site)\.([A-Za-z0-9_-]+)\s*\}\}/g, (all, scope, key) => {
     const v = (scope === 'page' ? page : site)[key];
     if (v === undefined) { errors.push(`${rel}: unknown ${scope} variable "${key}" in ${all}`); return all; }

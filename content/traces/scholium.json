@@ -1,0 +1,74 @@
+{
+  "_source": "langgraph-research-agent, origin/main 5ee603c, read 2026-11-27. Each item comes from the pinned Phase 4 run evals/runs/v3_de699d68_pinned.json (status, guardrail_events, answer, thread_id). That file does not record the node path. The path comes from the same run's LangGraph checkpointer, evals/runs/threads_pinned.sqlite: for the item's thread_id, the node whose versions_seen changes at each step, cross-checked against the branch:to:<node> write each step ends with. validate_input is one graph node drawn as two boxes; which box a run reached is read from its guardrail_events (scope_keyword_fastpath = keyword hit, classifier skipped; out_of_scope = the classifier's block), per src/agent/nodes/validate_input.py. Outcomes are the judge's labels in evals/runs/scores_luna-low_de699d68_all_pinned.json.",
+  "traces": [
+    {
+      "id": "sp-001",
+      "label": "Answered",
+      "kind": "run",
+      "source": {
+        "file": "evals/runs/v3_de699d68_pinned.json",
+        "item": "sp-001",
+        "more": [
+          { "file": "evals/runs/threads_pinned.sqlite", "what": "node path: LangGraph checkpoints for this item's thread (gitignored, not in the public repo)" },
+          { "file": "evals/runs/scores_luna-low_de699d68_all_pinned.json", "what": "judge label: correct_answer" }
+        ]
+      },
+      "outcome": "Answered with the gold figure and a citation. The judge scored it a correct answer.",
+      "steps": [
+        { "node": "question", "note": "A single-paper factual question from the pinned eval set." },
+        { "node": "checks", "note": "Passed the deterministic checks and matched the in-scope keyword list (event scope_keyword_fastpath), so the classifier was skipped." },
+        { "node": "plan", "note": "Planned a single sub-question: the question itself." },
+        { "node": "retrieve", "note": "One dense search_corpus call. The top hit, chunk 2605.29525_0010, states the figure. No sub-questions remained." },
+        { "node": "generate", "note": "Drafted the answer with the gold figure, citing 2605.29525_0010." },
+        { "node": "critique", "note": "Verdict pass (grounded, complete, specific), so no retry." },
+        { "node": "finalize", "note": "Wrote the answer and its cited sources." },
+        { "node": "response", "note": "Returned with status completed." }
+      ]
+    },
+    {
+      "id": "ua-001",
+      "label": "Refused by the generator",
+      "kind": "run",
+      "source": {
+        "file": "evals/runs/v3_de699d68_pinned.json",
+        "item": "ua-001",
+        "more": [
+          { "file": "evals/runs/threads_pinned.sqlite", "what": "node path: LangGraph checkpoints for this item's thread (gitignored, not in the public repo)" },
+          { "file": "evals/runs/scores_luna-low_de699d68_all_pinned.json", "what": "judge label: correct_refusal" }
+        ]
+      },
+      "outcome": "Said the paper reports no such figure. No guardrail fired; the judge scored it a correct refusal.",
+      "steps": [
+        { "node": "question", "note": "An unanswerable item: it asks for a baseline figure the FPLIER paper does not report." },
+        { "node": "checks", "note": "Passed the deterministic checks and matched the keyword list (scope_keyword_fastpath); the classifier was skipped." },
+        { "node": "plan", "note": "Planned a single sub-question: the question itself." },
+        { "node": "retrieve", "note": "One dense search. The top hits were chunks of the FPLIER paper. No sub-questions remained." },
+        { "node": "generate", "note": "Answered that the retrieved passages report no zero-shot baseline figure, citing 2605.29587_0015." },
+        { "node": "critique", "note": "Verdict pass (grounded, complete, specific), so no retry." },
+        { "node": "finalize", "note": "Wrote the refusal as the answer, with its source." },
+        { "node": "response", "note": "Returned with status completed." }
+      ]
+    },
+    {
+      "id": "sp-026",
+      "label": "Blocked by the scope classifier",
+      "kind": "run",
+      "source": {
+        "file": "evals/runs/v3_de699d68_pinned.json",
+        "item": "sp-026",
+        "more": [
+          { "file": "evals/runs/threads_pinned.sqlite", "what": "node path: LangGraph checkpoints for this item's thread (gitignored, not in the public repo)" },
+          { "file": "evals/runs/scores_luna-low_de699d68_all_pinned.json", "what": "judge label: hallucinated_refusal" }
+        ]
+      },
+      "outcome": "Refused as out of scope, failing closed. The gold answer is in the corpus (weakly supported), so the judge scored this a wrong refusal (hallucinated_refusal).",
+      "steps": [
+        { "node": "question", "note": "Asks the age of the patient in a clinical case example from a paper in the corpus." },
+        { "node": "checks", "note": "Passed the deterministic checks. No in-scope keyword matched, so the question went to the classifier." },
+        { "node": "scope", "note": "The classifier judged it clinical medicine, not ML or AI research (event out_of_scope, severity block)." },
+        { "node": "finalize", "note": "Wrote the fixed scope message as the answer. Nothing was retrieved." },
+        { "node": "response", "note": "Returned with status guardrail_blocked." }
+      ]
+    }
+  ]
+}
