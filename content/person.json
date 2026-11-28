@@ -1,0 +1,15 @@
+{
+  "_readme": "Who the site is about, for the homepage's JSON-LD Person and the case studies' author (scripts/build.mjs). Names and URLs only: no numbers (those live in facts.json), and by CLAUDE.md §3/§6 no email, no phone, no address or locality. sameAs URLs are the ones the old site's JSON-LD listed (git history, index.html before 696df1e) and the site's own links.",
+  "name": "Srikanth Reddy Nandireddy",
+  "jobTitle": "Applied AI Engineer",
+  "sameAs": [
+    "https://github.com/GodVilan",
+    "https://www.linkedin.com/in/srikanth-reddy-nandireddy",
+    "https://srikanth2314.medium.com/",
+    "https://www.kaggle.com/godvillain24"
+  ],
+  "alumniOf": [
+    { "@type": "CollegeOrUniversity", "name": "University of Central Missouri" },
+    { "@type": "CollegeOrUniversity", "name": "CMR College of Engineering & Technology" }
+  ]
+}

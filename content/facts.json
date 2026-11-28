@@ -104,6 +104,8 @@
     "post.optim.date":     {"value": "Apr 7, 2026", "source": "Medium, 'Why Optimizer Choice Matters More Than You Think' (same feed)", "status": "verified", "checked": "2026-11-17"},
     "post.optim.read":     {"value": "6 min", "source": "same, Medium read time", "status": "verified", "checked": "2026-11-17"},
 
+    "post.rag.date":       {"value": "Apr 6, 2026", "source": "Medium profile, 'Building a Semantic Research Assistant: A Production RAG Pipeline Over 150 arXiv Papers' (checked on the profile page 2026-11-27)", "status": "verified", "checked": "2026-11-27"},
+    "post.rag.read":       {"value": "9 min", "source": "Medium read time (old site's Medium feed, 2026-11-17)", "status": "verified", "checked": "2026-11-17"},
     "me.ms":             {"value": "M.S. Data Science & AI, University of Central Missouri, May 2026", "source": "Srikanth", "status": "verified", "checked": "2026-11-17"},
     "me.gpa":            {"value": "4.0", "source": "Srikanth; transcript", "status": "verified", "checked": "2026-11-17"},
     "me.btech":          {"value": "B.Tech CSE (Hons.), CMR College of Engineering & Technology, 2024", "source": "Srikanth", "status": "verified", "checked": "2026-11-17"},

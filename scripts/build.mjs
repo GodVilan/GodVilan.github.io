@@ -9,6 +9,10 @@
 // also sets {{page.url}} and {{page.canonical}}. `sitemap: no` keeps a page out of sitemap.xml.
 // {{site.origin}} and {{site.year}} are global. Unknown ids of any kind fail the build.
 // <!-- @diagram slug --> renders content/diagrams/<slug>.json as inline SVG (scripts/diagram.mjs).
+// <!-- @jsonld --> (in head.html) becomes the page's JSON-LD, chosen by front matter `schema:`:
+// `person` (homepage only) or `creativework` (case studies); nothing when unset. Person data
+// comes from content/person.json. `og_type:` sets og:type (default "website").
+// Text pages (src/pages/**/*.txt, e.g. llms.txt) get {{site.*}} and {{fact:id}} too, unescaped.
 //
 // Besides dist/, the build writes .build/manifest.json (pages -> facts used) for check.mjs.
 
@@ -22,6 +26,7 @@ const DIST = join(ROOT, 'dist');
 const PAGES = join(ROOT, 'src', 'pages');
 const PARTIALS = join(ROOT, 'src', 'partials');
 const ORIGIN = 'https://srikanthreddynandireddy.me';
+const OG_IMAGE = '/assets/img/og-image.png'; // made by scripts/og-image.mjs, committed
 const ROOT_FILES = ['SRIKANTH_REDDY_NANDIREDDY.pdf', 'robots.txt'];
 const FAVICONS = ['favicon.ico', 'favicon.svg', 'favicon-16.png', 'favicon-32.png',
   'apple-touch-icon.png', 'icon-192.png', 'icon-512.png'];
@@ -77,13 +82,64 @@ for (const f of FAVICONS) copy(join(ROOT, 'images', f), join(DIST, f));
 
 // ---- 2. render pages
 const facts = JSON.parse(readFileSync(join(ROOT, 'content', 'facts.json'), 'utf8')).facts;
+const person = JSON.parse(readFileSync(join(ROOT, 'content', 'person.json'), 'utf8'));
 const site = { origin: ORIGIN, year: String(new Date().getFullYear()) };
+
+// {{fact:id}} -> value, unescaped (for JSON-LD and text pages); records the ids used.
+function plainFacts(s, rel, used) {
+  return String(s).replace(/\{\{\s*fact:([A-Za-z0-9._-]+)\s*\}\}/g, (all, id) => {
+    if (!facts[id]) { errors.push(`${rel}: unknown fact id "${id}" (not in content/facts.json)`); return all; }
+    used.add(id);
+    return facts[id].value;
+  });
+}
+
+// JSON-LD for a page, from its front matter. Escapes "<" so the block can't close its <script>.
+function jsonLd(meta, page, rel, used) {
+  if (!meta.schema) return '';
+  const home = ORIGIN + '/';
+  const text = (k) => plainFacts(meta[k] ?? '', rel, used);
+  let data;
+  if (meta.schema === 'person') {
+    if (rel !== 'index.html') errors.push(`${rel}: schema "person" belongs on the homepage only`);
+    data = {
+      '@context': 'https://schema.org', '@type': 'Person', name: person.name, url: home,
+      jobTitle: person.jobTitle, description: text('description'), sameAs: person.sameAs,
+      alumniOf: person.alumniOf,
+    };
+  } else if (meta.schema === 'creativework') {
+    for (const k of ['name', 'summary']) if (!meta[k]) errors.push(`${rel}: schema "creativework" needs front matter "${k}"`);
+    data = {
+      '@context': 'https://schema.org', '@type': 'CreativeWork', name: text('name'), headline: text('name'),
+      description: text('description'), abstract: text('summary'), url: page.canonical, inLanguage: 'en',
+      image: ORIGIN + OG_IMAGE,
+      author: { '@type': 'Person', name: person.name, url: home },
+      isPartOf: { '@type': 'WebSite', name: person.name, url: home },
+    };
+  } else {
+    errors.push(`${rel}: unknown schema "${meta.schema}" (use person or creativework)`);
+    return '';
+  }
+  return `<script type="application/ld+json">\n${JSON.stringify(data, null, 2).replace(/</g, '\\u003c')}\n</script>`;
+}
 const manifest = { builtAt: new Date().toISOString(), pages: {} };
 const sitemap = [];
 
 for (const file of walk(PAGES).filter(notJunk).sort()) {
   const rel = posix(relative(PAGES, file));
   const out = join(DIST, rel);
+  if (rel.endsWith('.txt')) {
+    const used = new Set();
+    let txt = readFileSync(file, 'utf8').replace(/\{\{\s*site\.([A-Za-z0-9_-]+)\s*\}\}/g, (all, key) => {
+      if (site[key] === undefined) { errors.push(`${rel}: unknown site variable "${key}" in ${all}`); return all; }
+      return site[key];
+    });
+    txt = plainFacts(txt, rel, used);
+    mkdirSync(dirname(out), { recursive: true });
+    writeFileSync(out, txt);
+    manifest.pages[rel] = { url: '/' + rel, facts: [...used].sort() };
+    continue;
+  }
   if (!rel.endsWith('.html')) { copy(file, out); continue; }
 
   const { meta, body } = frontMatter(readFileSync(file, 'utf8'), rel);
@@ -91,10 +147,11 @@ for (const file of walk(PAGES).filter(notJunk).sort()) {
     if (!meta[k]) errors.push(`${rel}: front matter needs "${k}"`);
   }
   const url = urlFor(rel);
-  const page = { ...meta, url, canonical: ORIGIN + (url === '/' ? '/' : url) };
+  const page = { og_type: 'website', ...meta, url, canonical: ORIGIN + (url === '/' ? '/' : url) };
   const used = new Set();
 
   let html = includes(body, rel);
+  html = html.replace(/<!--\s*@jsonld\s*-->/g, () => jsonLd(meta, page, rel, used));
   html = html.replace(/<!--\s*@diagram\s+([A-Za-z0-9_-]+)\s*-->/g, (_, slug) => {
     const src = join(ROOT, 'content', 'diagrams', `${slug}.json`);
     if (!existsSync(src)) { errors.push(`${rel}: unknown diagram "${slug}" (no content/diagrams/${slug}.json)`); return ''; }

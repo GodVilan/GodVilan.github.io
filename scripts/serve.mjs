@@ -3,10 +3,12 @@
 //   /work/scholium.html  -> 308 to /work/scholium
 //   /work/               -> 308 to /work
 //   anything missing     -> dist/404.html with status 404
-// Applies the headers from vercel.json (CSP etc.) so local behaviour matches production.
+// Applies the headers from vercel.json (CSP etc.) so local behaviour matches production, and
+// gzips text responses the way Vercel compresses them (so Lighthouse runs locally measure that).
 // Listens on all interfaces so a phone on the same Wi-Fi can open it. PORT env overrides 4173.
 
 import { createServer } from 'node:http';
+import { createGzip } from 'node:zlib';
 import { readFileSync, existsSync, statSync, createReadStream } from 'node:fs';
 import { join, dirname, extname, normalize, sep } from 'node:path';
 import { networkInterfaces } from 'node:os';
@@ -18,7 +20,7 @@ const PORT = Number(process.env.PORT) || 4173;
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
+  '.svg': 'image/svg+xml', '.avif': 'image/avif', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.pdf': 'application/pdf', '.mp4': 'video/mp4', '.vtt': 'text/vtt; charset=utf-8',
 };
 
@@ -52,8 +54,12 @@ createServer((req, res) => {
   let status = 200;
   if (!file) { file = join(DIST, '404.html'); status = 404; if (!isFile(file)) { res.writeHead(404).end('Not found'); log(404, path); return; } }
 
-  res.writeHead(status, { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-cache', ...headersFor(path) });
-  if (req.method === 'HEAD') res.end(); else createReadStream(file).pipe(res);
+  const type = TYPES[extname(file)] ?? 'application/octet-stream';
+  const gzip = /^(text\/|application\/(json|xml)|image\/svg)/.test(type) && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '');
+  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-cache', ...(gzip ? { 'Content-Encoding': 'gzip', Vary: 'Accept-Encoding' } : {}), ...headersFor(path) });
+  if (req.method === 'HEAD') res.end();
+  else if (gzip) createReadStream(file).pipe(createGzip()).pipe(res);
+  else createReadStream(file).pipe(res);
   log(status, path);
 }).listen(PORT, '0.0.0.0', () => {
   console.log(`serve: dist/ on http://localhost:${PORT}`);

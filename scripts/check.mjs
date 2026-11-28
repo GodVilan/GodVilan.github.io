@@ -24,7 +24,18 @@ const PLACEHOLDERS = [
 // Retracted results: shown only inside the audit story (see the per-page rule below).
 const RETRACTED = ['sch.v21.retracted'];
 // Things CLAUDE.md §3 says never to show.
-const FORBIDDEN = [[/href\s*=\s*"tel:/i, 'a tel: link (phone number)'], [/hf\.space/i, 'the old HF Space URL']];
+const FORBIDDEN = [[/href\s*=\s*"tel:/i, 'a tel: link (phone number)'], [/hf\.space/i, 'the old HF Space URL'],
+  [/\bcode decides\b/i, 'the old headline ("code decides")']];
+// Phase 6 meta rules (CLAUDE.md §6 / PLAN Phase 6).
+const MAX_TITLE = 60;
+const MAX_DESC = 155;
+const HEADLINE = 'The model reads. The code sets the bounds.';
+const OG_IMAGE = { path: 'assets/img/og-image.png', width: 1200, height: 630 };
+const REQUIRED_META = ['og:type', 'og:title', 'og:description', 'og:url', 'og:image', 'og:image:alt',
+  'twitter:card', 'twitter:title', 'twitter:description', 'twitter:image'];
+// JSON-LD keys that would put contact details or a location on the page (CLAUDE.md §6).
+const LD_FORBIDDEN_KEYS = ['email', 'telephone', 'faxNumber', 'address', 'addressLocality', 'addressRegion',
+  'streetAddress', 'postalCode', 'homeLocation', 'workLocation', 'birthPlace'];
 
 const errors = [];
 const warnings = [];
@@ -113,11 +124,75 @@ for (const rel of textFiles) {
     const m = re.exec(raw);
     if (m) err(rel, `${label} at line ${lineOf(raw, m.index)}`);
   }
-  const prose = rel.endsWith('.html') ? proseOf(raw) : raw;
+  // JSON-LD strings are prose too (proseOf drops <script>).
+  const ld = [...raw.matchAll(/<script\s+type="application\/ld\+json">([\s\S]*?)<\/script>/gi)].map((m) => m[1]).join('\n');
+  const prose = rel.endsWith('.html') ? proseOf(raw) + '\n' + ld : raw;
   for (const re of BANNED) {
     const m = re.exec(prose);
     if (m) err(rel, `banned word "${m[0]}": "${snippet(prose, m.index, m[0].length)}"`);
   }
+  // Plain-text files (llms.txt, robots.txt) carry no audit story: no retracted value at all.
+  if (rel.endsWith('.txt')) {
+    for (const id of RETRACTED) {
+      const v = facts[id]?.value;
+      if (v && new RegExp(`(?<![\\d.])${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d])`).test(raw)) err(rel, `retracted value ${v} (${id}) appears`);
+    }
+  }
+}
+
+// ---- Phase 6 helpers
+const decode = (s) => s.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+const seenTitles = new Map();
+const seenDescs = new Map();
+const metaContent = (html, key) => {
+  const tag = [...html.matchAll(/<meta\s[^>]*>/gi)].map((m) => m[0])
+    .find((t) => new RegExp(`\\s(?:property|name)\\s*=\\s*"${key.replace(/[.:]/g, '\\$&')}"`, 'i').test(t));
+  const m = tag && tag.match(/\scontent\s*=\s*"([^"]*)"/i);
+  return m ? decode(m[1]) : null;
+};
+function findKeys(node, keys, path = '') {
+  if (!node || typeof node !== 'object') return [];
+  return Object.entries(node).flatMap(([k, v]) => [...(keys.includes(k) ? [path + k] : []), ...findKeys(v, keys, `${path}${k}.`)]);
+}
+function checkMeta(rel, html, title, desc, canon) {
+  const t = title ? decode(title[1].trim()) : '';
+  const d = desc ? decode((desc[0].match(/content\s*=\s*"([^"]*)"/i) || [, ''])[1]) : '';
+  if (t.length > MAX_TITLE) err(rel, `<title> is ${t.length} characters (max ${MAX_TITLE}): "${t}"`);
+  if (d.length > MAX_DESC) err(rel, `meta description is ${d.length} characters (max ${MAX_DESC}): "${d}"`);
+  if (t) seenTitles.set(t, [...(seenTitles.get(t) ?? []), rel]);
+  if (d) seenDescs.set(d, [...(seenDescs.get(d) ?? []), rel]);
+  if (rel === 'index.html' && !d.includes(HEADLINE)) err(rel, `homepage meta description must carry the headline "${HEADLINE}"`);
+
+  for (const key of REQUIRED_META) if (!metaContent(html, key)) err(rel, `missing <meta> ${key}`);
+  const href = canon && (canon[0].match(/href\s*=\s*"([^"]+)"/i) || [])[1];
+  if (metaContent(html, 'og:url') && metaContent(html, 'og:url') !== href) err(rel, 'og:url differs from the canonical link');
+  if (metaContent(html, 'og:title') && metaContent(html, 'og:title') !== t) err(rel, 'og:title differs from <title>');
+  if (metaContent(html, 'og:description') && metaContent(html, 'og:description') !== d) err(rel, 'og:description differs from the meta description');
+  if (metaContent(html, 'twitter:card') && metaContent(html, 'twitter:card') !== 'summary_large_image') err(rel, 'twitter:card should be summary_large_image');
+  for (const key of ['og:image', 'twitter:image']) {
+    const v = metaContent(html, key);
+    if (v && v !== `${ORIGIN}/${OG_IMAGE.path}`) err(rel, `${key} should be ${ORIGIN}/${OG_IMAGE.path}, is ${v}`);
+  }
+
+  // JSON-LD: valid JSON; Person on the homepage only, CreativeWork on every case study;
+  // no contact details or address anywhere.
+  const types = [];
+  for (const m of html.matchAll(/<script\s+type="application\/ld\+json">([\s\S]*?)<\/script>/gi)) {
+    let data;
+    try { data = JSON.parse(m[1]); } catch (e) { err(rel, `JSON-LD does not parse: ${e.message}`); continue; }
+    types.push(data['@type']);
+    for (const k of findKeys(data, LD_FORBIDDEN_KEYS)) err(rel, `JSON-LD has forbidden key "${k}" (no email, phone or address)`);
+    if (data['@type'] === 'Person') {
+      for (const k of ['name', 'url', 'jobTitle', 'sameAs', 'alumniOf']) if (!data[k]) err(rel, `JSON-LD Person needs ${k}`);
+      const same = (data.sameAs || []).join(' ');
+      for (const host of ['github.com', 'linkedin.com', 'medium.com', 'kaggle.com']) if (!same.includes(host)) err(rel, `JSON-LD Person sameAs has no ${host} URL`);
+    }
+    if (data['@type'] === 'CreativeWork' && data.url !== href) err(rel, 'JSON-LD CreativeWork url differs from the canonical link');
+  }
+  const persons = types.filter((x) => x === 'Person').length;
+  if (rel === 'index.html' && persons !== 1) err(rel, `needs exactly one JSON-LD Person (has ${persons})`);
+  if (rel !== 'index.html' && persons) err(rel, 'JSON-LD Person belongs on the homepage only');
+  if (rel.startsWith('work/') && !types.includes('CreativeWork')) err(rel, 'case study needs a JSON-LD CreativeWork');
 }
 
 // ---- pages: structure, links, weight
@@ -136,6 +211,7 @@ for (const rel of htmlFiles) {
   if (!desc || !/content\s*=\s*"\s*[^"\s][^"]*"/i.test(desc[0])) err(rel, 'missing meta description');
   const canon = html.match(/<link\s[^>]*rel\s*=\s*"canonical"[^>]*>/i);
   if (!canon || !/href\s*=\s*"[^"]+"/i.test(canon[0])) err(rel, 'missing canonical link');
+  checkMeta(rel, html, title, desc, canon);
   // Retracted numbers (CLAUDE.md §3): at most once per page, in prose; never in a title, meta or table.
   for (const id of RETRACTED) {
     const v = facts[id]?.value;
@@ -201,6 +277,35 @@ for (const rel of htmlFiles) {
   if (bytes > MAX_PAGE_BYTES) err(rel, `weighs ${kb(bytes)} without images and fonts (limit ${kb(MAX_PAGE_BYTES)})`);
   if (bytes > heaviest.bytes) heaviest = { rel, bytes };
 }
+
+// ---- Phase 6: unique titles/descriptions, Open Graph, JSON-LD, og-image, llms.txt, robots.txt
+for (const [kind, map] of [['title', seenTitles], ['description', seenDescs]]) {
+  for (const [v, pages] of map) if (pages.length > 1) err(pages.join(', '), `share the same ${kind}: "${v}"`);
+}
+if (!existsSync(join(DIST, OG_IMAGE.path))) err(OG_IMAGE.path, 'missing (run `npm run og`)');
+else {
+  const png = readFileSync(join(DIST, OG_IMAGE.path));
+  const isPng = png.subarray(1, 4).toString('latin1') === 'PNG';
+  const [w, h] = isPng ? [png.readUInt32BE(16), png.readUInt32BE(20)] : [0, 0];
+  if (w !== OG_IMAGE.width || h !== OG_IMAGE.height) err(OG_IMAGE.path, `is ${isPng ? `${w}×${h}` : 'not a PNG'}; needs ${OG_IMAGE.width}×${OG_IMAGE.height}`);
+}
+const caseFiles = htmlFiles.filter((f) => f.startsWith('work/'));
+if (!files.includes('llms.txt')) err('llms.txt', 'missing');
+else {
+  const llms = read('llms.txt');
+  if (!llms.includes(HEADLINE)) err('llms.txt', `does not carry the headline "${HEADLINE}"`);
+  for (const f of caseFiles) {
+    const u = `${ORIGIN}/${f.replace(/\.html$/, '')}`;
+    if (!new RegExp(`\\]\\(${u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)`).test(llms)) err('llms.txt', `has no link to ${u}`);
+  }
+}
+if (!files.includes('robots.txt')) err('robots.txt', 'missing');
+else {
+  const robots = read('robots.txt');
+  if (!/^User-agent:\s*\*\s*$/mi.test(robots) || !/^Allow:\s*\/\s*$/mi.test(robots) || /^Disallow:\s*\S/mi.test(robots)) err('robots.txt', 'must allow all (User-agent: *, Allow: /, no Disallow)');
+  if (!robots.includes(`Sitemap: ${ORIGIN}/sitemap.xml`)) err('robots.txt', `must point to ${ORIGIN}/sitemap.xml`);
+}
+if (!files.includes('sitemap.xml')) err('sitemap.xml', 'missing');
 
 for (const [link, pages] of missingFrags) warn(pages.length === htmlFiles.length ? 'every page' : pages.join(', '), `link ${link}`);
 

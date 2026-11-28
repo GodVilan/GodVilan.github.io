@@ -89,6 +89,115 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 
 ## 6. Status — update at the end of every phase
 
+**Phase 7 (QA): complete 2026-11-27, awaiting Srikanth's commit (Phase 6 is not committed
+either; both are in the working tree).** Final clean `rm -rf dist .build && npm run build &&
+npm run check`: 0 errors, 0 warnings, 90 facts used, all verified.
+- **Lighthouse 12.8.2, mobile preset (412px, simulated throttling), local `npm run serve`, two
+  runs each, same both times:**
+  - home: Performance 99, Accessibility 100, Best Practices 100, SEO 100 (LCP 1.8 s, TBT 0, CLS 0).
+  - /work/scholium: 97 / 100 / 100 / 100 (LCP 2.5 s, TBT 0, CLS 0).
+  - Before the fix Scholium was 86 (LCP 4.1 s, the 2200px landing.png). Fixes:
+    - `scripts/images.mjs` (`npm run images`, macOS `sips`, zero deps) writes 800/1200/1600w JPEG
+      copies of landing.png and langfuse-trace.png (committed, like og-image). Both pages use
+      `<img srcset sizes>` with the PNG as the largest candidate and the link target; the
+      case-study landing shot has `fetchpriority="high"`.
+    - `scripts/serve.mjs` now gzips text responses as Vercel does, so local runs measure
+      compression. It also knows `.avif`.
+  - AVIF was tried first (sips writes it, 52 KB vs 129 KB JPEG at 1200w; it scored 99) and
+    dropped: the in-app browser (Electron Chromium 156) painted it blank, though Chrome 158
+    rendered it. Not tested in Safari or Firefox.
+- **axe-core 4.14.1 (`npx @axe-core/cli`), all 7 pages incl. the 404:** 0 violations (none
+  serious or critical). Rules passed per page: 32–47. Bundled ChromeDriver only supports
+  Chrome 154; a matching ChromeDriver 158 was installed in the session scratchpad, not the repo.
+  "Needs review" on the 5 case studies is diagram SVG text only (axe can't find its
+  background). Measured in the browser: lowest 5.50:1 (refusal labels on paper), all others
+  ≥7.29:1.
+- **Widths 320/375/768/1024/1280/1440 × 7 pages = 42 checks (headless Chrome over CDP):**
+  - page overflow 0px everywhere;
+  - no element past the viewport outside a scroll container;
+  - no clipped or spilling text;
+  - the only clips are the deliberate 1×1 screen-reader spans on phones (`.brand-name`,
+    `.nav-xs-hide`, `.nav-cta-ext`).
+- **JavaScript disabled:** every page renders its h1 and full text (81–1,163 words); 0 scripts
+  on any page (only JSON-LD data blocks); nothing hidden behind JS. All 26 links found (11
+  unique internal paths) return 200. The one 404 is the test URL itself. Fragments are checked
+  by check.mjs (140 internal links).
+- **External links (33: 31 on pages + 2 only in JSON-LD), one request each:** 29 × 200. Not 200,
+  left as they are for Srikanth:
+  - 403 srikanth2314.medium.com/an-ai-judge-read-my-repo-and-found-my-dead-code-656407924e32 (home)
+  - 403 srikanth2314.medium.com/why-optimizer-choice-matters-more-than-you-think-a-cnn-case-study-on-cifar-10-f05c6887cabf (home)
+  - 403 srikanth2314.medium.com/ (JSON-LD sameAs)
+  - 999 www.linkedin.com/in/srikanth-reddy-nandireddy (footer, every page)
+  These look like the sites' bot blocks (Medium 403, LinkedIn's custom 999), but whether the
+  pages exist is not verified.
+- **Facts:** 90 used, 90 verified, 0 unverified, 0 todo → nothing to confirm on the site. Not on
+  any page: `mg.model` and `ar.covid.cv` (unverified), `mg.redteam.n`, `mg.redteam.blocked` and
+  `me.workauth` (todo). n/n facts in use (`da.sample.status`, `ev.inj.detected`,
+  `sch.attr.refusal`) sit in tables or body text with their n and a ceiling note.
+- **Found in passing:**
+  - The working-tree résumé PDF was replaced by Srikanth (260 KB → 376 KB, 2 pages). Its text
+    has no retracted number, no phone number and no banned words. **It says "Warrensburg, MO"
+    twice** (GLA role line and the education line); the site rule is "United States" only.
+    Left for Srikanth.
+  - `assets/img/scholium/langfuse-dashboard.png` (389 KB) is copied to dist/ but no page uses
+    it. Harmless; left in place.
+- **Still Srikanth's (PLAN Phase 7 "You do"):** Vercel preview on a phone; merge; check production
+  (home, case studies, résumé PDF, a 404, no Google Fonts in view-source); delete the
+  Anthropic key in Vercel; how social cards render (needs the deployed URL).
+
+**Phase 6 (SEO, meta, OG image, llms.txt): complete 2026-11-27, awaiting Srikanth's commit.**
+`rm -rf dist .build && npm run build && npm run check` pass (0 errors, 0 warnings, 90 facts, all
+verified). `robots.txt` was already right (allow all, sitemap) and is unchanged.
+- **Head (`src/partials/head.html`), every page:** title, description, canonical, `og:type`
+  (front matter `og_type:`, default website; case studies `article`), `og:site_name`, `og:locale`,
+  `og:title`/`og:description`/`og:url` (= title, description, canonical), `og:image` 1200×630 +
+  `og:image:alt`, and the matching `twitter:*` (`summary_large_image`). The image alt carries the
+  four ranks via `{{fact:orch.*}}`.
+- **Titles and descriptions:** case titles are now "<Name> case study — Srikanth Reddy Nandireddy"
+  (Evidence Review shortened to "Evidence Review"); longest 59. Descriptions ≤155 and rewritten to
+  the Phase 4 wording (model sets claim status; only a taken dose waits for a person; random
+  per-user holdout, ties TemporalEASE alone). The homepage description (and so the Person
+  description and og/twitter) opens with "The model reads. The code sets the bounds."
+  Case-study descriptions don't repeat the headline (they describe the project); say if you
+  want it in every one.
+- **JSON-LD (build.mjs, from front matter `schema:`):** `<!-- @jsonld -->` in head.html. `person`
+  (homepage only): name, url, jobTitle "Applied AI Engineer", description, sameAs (GitHub,
+  LinkedIn, Medium, Kaggle; URLs from the old site's JSON-LD in git history), alumniOf (UCM,
+  CMR). Data in `content/person.json`. No email, phone, address or locality. `creativework` (each
+  case study): name, headline, description, abstract (= front-matter summary, facts resolved),
+  url, inLanguage, image, author, isPartOf. `<` is escaped as `\u003c`. No CSP error in the
+  browser (data blocks are not executed).
+- **OG image:** `scripts/og-image.mjs` (`npm run og`, zero deps) writes `.build/og-card.html`
+  with the site fonts inlined as data: URLs and the ranks from facts.json (verified facts only),
+  screenshots it with headless Chrome (`CHROME=` overrides the path) and checks the PNG is
+  1200×630. Not part of `npm run build` (no Chrome on Vercel): rerun it when a rank or the
+  headline changes and commit the PNG. The card: clapper stripe; "Applied AI engineer · United
+  States" and the domain; the name; the headline (second half in accent); an ink band with the
+  four slates (rank / field, Top %). No NG mark on Take 3 (it would be unexplained there).
+- **llms.txt:** `src/pages/llms.txt`. The build now renders `.txt` pages with `{{site.*}}` and
+  `{{fact:id}}` (unescaped) and lists them in the manifest. One paragraph (who, what I build,
+  US roles, available now, the four ranks) and a link list to the five case studies with the
+  Phase 4 wording. Every number is a fact; no retracted value. The footer meta line links
+  `/llms.txt` (44px target).
+- **404:** stripe, "Wrong address" eyebrow, h1 "Page not found", a lede, and Back to the
+  homepage / All work / Résumé. `noindex`, out of the sitemap. The unused `.stub` CSS is gone.
+- **check.mjs, new errors (each negative-tested):** title >60 or description >155 characters;
+  duplicate title or description; a missing og/twitter tag; og:url ≠ canonical, og:title ≠
+  title, og:description ≠ description; og/twitter image not the site's og-image; og-image.png
+  not a 1200×630 PNG; JSON-LD that doesn't parse, a Person off the homepage or missing
+  name/url/jobTitle/sameAs (GitHub, LinkedIn, Medium, Kaggle)/alumniOf, any email, telephone,
+  address, locality or home/work location key, a case study without CreativeWork, a
+  CreativeWork url ≠ canonical; the homepage description without the headline; llms.txt
+  missing, without the headline or without a link to every case study; the retracted value in
+  any .txt; robots.txt not allowing all or not pointing to the sitemap; "code decides" anywhere.
+  Banned words are now also checked inside JSON-LD.
+- **Location:** "United States" only. The one state name in dist/ is in the university's name,
+  "University of Central Missouri" (About section and alumniOf), which you asked for.
+- **Browser-checked:** 404 at 1024 and 375 (no overflow, targets 48px, served with status 404);
+  the homepage has one Person block and no console errors; `/llms.txt` is `text/plain`.
+- **Not verified:** how LinkedIn, X, Slack etc. actually render the card (needs a deployed URL;
+  Phase 7), and Google's Rich Results test on the JSON-LD.
+
 **Phase 5 (remove the old site): complete 2026-11-27, awaiting Srikanth's commit.**
 `rm -rf dist .build && npm run build && npm run check` pass (0 errors, 0 warnings, 90 facts, all
 verified). Deleted from the working tree (not staged; `git status` shows 20 deletions):
@@ -205,8 +314,12 @@ Kept: `images/` favicons (the build copies them), `SRIKANTH_REDDY_NANDIREDDY.pdf
   - **Fallback fade:** the homepage's full-size link row only scrolls at 600–819px (desktop
     layout beside the full name). There it gets a right-edge `mask-image` fade, plus 32px end
     padding so the last link clears the fade once scrolled.
-- **Before launch:** the Writing section's "new post, draft" card must be removed or replaced
-  with a real post.
+- **Writing section (2026-11-27, Srikanth):** the draft card is gone. Three Medium posts:
+  Aug 15 (judge), Apr 7 (optimizer), Apr 6 "Building a Semantic Research Assistant"
+  (`post.rag.*`; URL from the old site in git history; its slug still says the old corpus size).
+  That card carries an accent link "Numbers retracted, see the Scholium audit" to
+  `/work/scholium#front` (the Front section now has `id="front"`), lifted above the card's
+  whole-card link (`.post-flag`). Checked at 320 and 1440.
 - Findings that contradicted existing copy (now fixed on the site; the READMEs are Phase 9):
   - MedsGuard: only a dose logged as **taken** gets the token and the confirm step. Skipped and
     missed doses are written after the policy screen. The homepage card says every write needs both.
@@ -346,8 +459,7 @@ How the pipeline works (details in the header comments of `scripts/*.mjs`):
 - Fonts come from Fontsource's mirror of Google Fonts (`@fontsource/*@5`, latin subset); the
   latin subset has no `→`, so arrows in links use the SVG partial `src/partials/arrow.html`.
 
-Left for later phases: the shared footer has no work-authorization line and no `/llms.txt`
-mention (it doesn't exist until Phase 6).
+The footer links `/llms.txt` since Phase 6; it has no work-authorization line (decided 2026-11-26).
 `package-lock.json` was deleted in Phase 1 (zero dependencies). Cache: fonts 1 year immutable;
 `/assets/img` 1 day, must-revalidate.
 
@@ -360,11 +472,11 @@ mention (it doesn't exist until Phase 6).
 | 3b Architecture diagrams | revised 2026-11-27 (two orientations, refusal tone, step list), check passes, awaiting commit |
 | 4 Other four case studies | complete 2026-11-27, check passes, verified in browser, awaiting commit |
 | 5 Remove the old site | complete 2026-11-27, awaiting commit |
-| 6 SEO, meta, OG image, llms.txt | not started |
-| 7 QA + launch checklist | not started |
+| 6 SEO, meta, OG image, llms.txt | complete 2026-11-27, check passes, awaiting commit |
+| 7 QA + launch checklist | QA complete 2026-11-27 (Lighthouse ≥97, axe 0, 42 width checks clean), awaiting commit; launch steps are Srikanth's |
 | 8 Video (after the recording) | not started |
 
-**Decided 2026-11-26:** work authorization is NOT shown anywhere on the site (`me.workauth` must stay unused). Location is shown as **"United States" only**: never a city or state anywhere (pages, meta, JSON-LD, llms.txt, OG image). All four Orchestrate entries were solo. **Open inputs from Srikanth:** MedsGuard red-team counts (only once a real suite exists); updated résumé
+**Decided 2026-11-26:** work authorization is NOT shown anywhere on the site (`me.workauth` must stay unused). Location is shown as **"United States" only**: never a city or state anywhere (pages, meta, JSON-LD, llms.txt, OG image). This rule is about where Srikanth lives. An institution's own location (University of Central Missouri, Warrensburg, MO, on the résumé) is fine; do not flag or remove it. All four Orchestrate entries were solo. **Open inputs from Srikanth:** MedsGuard red-team counts (only once a real suite exists); updated résumé
 PDF (the current one quotes retracted numbers); the screen recording; repo renames (yes/no).
 
 ## 7. File map (target)
@@ -375,10 +487,14 @@ src/partials/             head.html, nav.html, footer.html
 src/pages/                index.html, work/<slug>.html, 404.html
 assets/css/site.css       the one stylesheet
 assets/fonts/<family>/    woff2 + OFL.txt per family
-assets/img/               og-image.png, screenshots
+assets/img/               og-image.png (scripts/og-image.mjs), screenshots
+content/person.json       name, jobTitle, sameAs, alumniOf for JSON-LD
+src/pages/llms.txt        rendered with facts like a page
 scripts/build.mjs         build -> dist/
 scripts/check.mjs         integrity + link checks (fails the build)
 scripts/serve.mjs         zero-dep local server for dist/
+scripts/og-image.mjs      npm run og: headless Chrome -> assets/img/og-image.png
+scripts/images.mjs        npm run images: sips -> 800/1200/1600w JPEGs of the screenshots
 docs/redesign/            PLAN.md, design/*.dc.html (not deployed)
 SRIKANTH_REDDY_NANDIREDDY.pdf   keep this exact path; external links point to it
 ```

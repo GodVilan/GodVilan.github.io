@@ -1,0 +1,106 @@
+# Dynamic layer: interactive and animated diagrams (Phases D1–D4)
+
+Decided by Srikanth on 2026-11-27: all four dynamic features. These rules keep them from repeating
+the old site's failures (an invisible hero under reduced motion, an intro screen that delayed the
+first paint, motion with no purpose).
+
+## Rules for every D phase (add to CLAUDE.md §4 in D1)
+
+1. **Progressive enhancement.** With JavaScript off, every page reads fully. Diagrams stay static,
+   and each recorded run also appears as a text list. JS only adds behaviour; it never reveals
+   content that CSS hid.
+2. **Content is never hidden by default.** No `opacity: 0` or offscreen start state in CSS. An
+   entrance state is set by JS, and only when motion is allowed, just before it animates.
+3. **Reduced motion.** With `prefers-reduced-motion: reduce`: no entrance motion, no looping
+   motion. A trace highlights its path instantly, with no drawing.
+4. **Every trace is evidence.** A highlighted path comes from a recorded run or a test fixture,
+   named by file and item id in `content/traces/<slug>.json`. The build fails if a trace uses a
+   node or edge that isn't in that project's diagram, or has no source.
+5. **One small script.** `assets/js/site.js`: zero dependencies, deferred, under 10 KB gzipped,
+   loaded from 'self' (the CSP stays `script-src 'self'`). Animations live in site.css, inside
+   `@media (prefers-reduced-motion: no-preference)`.
+6. **Budgets.** Lighthouse mobile performance at least 95 on `/` and every case study, CLS 0,
+   axe 0 violations, and every control reachable and usable by keyboard.
+7. **Looping motion must be pausable** (WCAG 2.2.2). It has a visible Pause/Play button, runs only
+   while on screen and while the tab is visible, and is off under reduced motion.
+
+---
+
+## D1 — Data: traces and step details (build-time only, no JS yet)
+
+> Phase D1 of docs/redesign/DYNAMIC.md. Read CLAUDE.md and DYNAMIC.md first. Add the "Rules for
+> every D phase" to CLAUDE.md §4.
+> 1. **Step details:** add `file` and `fn` (function or section) to every node in
+>    `content/diagrams/*.json`, taken from the code you read in Phase 4 (the `_source` notes).
+>    The build fails on a node without them, except In/Out terminals.
+> 2. **Traces:** create `content/traces/<slug>.json`. Each trace has:
+>    - `id`, `label`, `source: {file, item}`, `outcome`;
+>    - `steps: [{node, note}]`, where each note says what happened at that step in that run.
+>
+>    The build fails if a trace uses an unknown node, if consecutive steps have no edge between
+>    them in the diagram, or if a trace has no `source`. Find each run in the repos before
+>    writing it, and list the file and item for each before drawing:
+>    - **Scholium:** sp-001 (answered), ua-001 (correct refusal by the generator) and sp-026
+>      (blocked by the scope classifier), from the pinned run artifact
+>      (`evals/runs/v3_de699d68_pinned.json`, or the run file that records the node path). If
+>      the artifact doesn't record the node path, say so and stop; don't infer it.
+>    - **Evidence Review:** one claim the verifier repaired, and one injection-twin claim whose
+>      verdict held, from the eval outputs.
+>    - **MedsGuard:** a "taken" dose (token + confirm), a "skipped" dose (written after the
+>      policy screen) and one refused by the policy screen, from the golden dataset or tests.
+>    - **Deletion Audit:** one deletion request audited end to end, and one message that is not
+>      a deletion request, from the public sample cases.
+>    - **DARE-Rec:** no request-path traces (it's an offline pipeline). Skip it, and say so on
+>      the page.
+> 3. **No-JS fallback:** under each diagram, a "Recorded runs" list: for each trace, its label,
+>    source (file · item), outcome, and the steps as an ordered list.
+> 4. **Data for JS later:** the build embeds each page's traces and node details in a
+>    `<script type="application/json" id="diagram-data">` block (data only; CSP-safe).
+> 5. check.mjs: validate everything above. Prove each new failure fires by breaking a copy.
+> 6. Rebuild and check. Show me the trace list for every project (file, item, steps), then stop.
+
+## D2 — Interactive diagrams: trace a run, step details
+
+> Phase D2 of DYNAMIC.md. Create `assets/js/site.js` (deferred, zero dependencies, under 10 KB
+> gzipped).
+> 1. **Trace buttons:** above each diagram, a group of real `<button>`s, one per trace plus
+>    "Clear". The buttons are created by JS, so they don't exist without JS.
+>    - Selecting a trace dims every other node and edge.
+>    - It draws the path edge by edge (about 250 ms per edge, stroke-dashoffset) and shows the
+>      current step's note in a live region (`aria-live="polite"`).
+>    - Under reduced motion, the whole path highlights at once.
+>    - `aria-pressed` reflects the selected trace.
+> 2. **Step details:** hovering a node, focusing it (nodes become focusable with tabindex 0 and an
+>    accessible name), or tapping it shows a small popover: what the step does, and `file ·
+>    function` as a link to the line on GitHub if the repo is public. Escape and an outside tap
+>    close it. It never covers the node itself, and it stays inside the viewport at 320px.
+> 3. Both SVG orientations work, and switching width keeps the selected trace.
+> 4. Test with keyboard only, on touch emulation at 375px, with reduced motion, and with JS off.
+>    Lighthouse and axe stay within the budgets. Rebuild and check, then stop.
+
+## D3 — One-time entrance motion
+
+> Phase D3 of DYNAMIC.md.
+> 1. **Four Takes:** when the strip first enters the viewport, each slate's clapper bar snaps
+>    shut (a rotate of about 12° to 0°, 180 ms), staggered 80 ms apart. Once per page load.
+> 2. **Diagrams:** when a diagram first enters the viewport, its main path draws once (about
+>    1.2 s total). Every label is visible from the start; only the lines draw.
+> 3. **Rules:** content is visible before JS runs (no hidden start state in CSS). The motion
+>    plays once and never re-runs on scroll. Under reduced motion there is none. No CLS.
+>    Lighthouse stays within budget.
+> 4. Rebuild and check, then stop.
+
+## D4 — Looping motion (scoped)
+
+> Phase D4 of DYNAMIC.md. Looping motion goes in the diagrams only, never in the hero or
+> behind text.
+> 1. **The loop:** in each case-study diagram (not DARE-Rec), a small accent dot travels the
+>    default trace (the answered or successful run) along its edges, slowly (about 6 s per loop),
+>    with a 2 s pause at the end.
+> 2. **Controls and stopping:** a visible Pause/Play button beside the diagram (WCAG 2.2.2). The
+>    loop runs only while the diagram is on screen and the tab is visible. It stops while a
+>    trace is selected or a popover is open. It's off under reduced motion, and Pause is
+>    remembered for the session (with storage access wrapped in try/catch).
+> 3. **No hero animation.** It would compete with the headline, delay the first paint and hurt
+>    readability. If Srikanth wants one later, it gets its own proposal.
+> 4. Lighthouse, axe and CLS budgets hold. Rebuild and check, then stop.
