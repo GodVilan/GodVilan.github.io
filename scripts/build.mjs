@@ -11,7 +11,8 @@
 // <!-- @diagram slug --> renders content/diagrams/<slug>.json as inline SVG (scripts/diagram.mjs).
 // <!-- @runs slug --> renders content/traces/<slug>.json as the "Recorded runs" list (scripts/traces.mjs).
 // Every @diagram needs its @runs on the same page and the reverse; a page with diagrams gets one
-// <script type="application/json" id="diagram-data"> before </body> (data for site.js, never run).
+// <script type="application/json" id="diagram-data"> before </body> (data for site.js, never run),
+// then <script src="/assets/js/site.js" defer>.
 // <!-- @jsonld --> (in head.html) becomes the page's JSON-LD, chosen by front matter `schema:`:
 // `person` (homepage only) or `creativework` (case studies); nothing when unset. Person data
 // comes from content/person.json. `og_type:` sets og:type (default "website").
@@ -30,6 +31,8 @@ const DIST = join(ROOT, 'dist');
 const PAGES = join(ROOT, 'src', 'pages');
 const PARTIALS = join(ROOT, 'src', 'partials');
 const ORIGIN = 'https://srikanthreddynandireddy.me';
+// Diagram pages load the one script (DYNAMIC.md D2): deferred, from 'self'. Pages read fully without it.
+const SITE_JS = '<script src="/assets/js/site.js" defer></script>';
 const OG_IMAGE = '/assets/img/og-image.png'; // made by scripts/og-image.mjs, committed
 const ROOT_FILES = ['SRIKANTH_REDDY_NANDIREDDY.pdf', 'robots.txt'];
 const FAVICONS = ['favicon.ico', 'favicon.svg', 'favicon-16.png', 'favicon-32.png',
@@ -197,7 +200,7 @@ for (const file of walk(PAGES).filter(notJunk).sort()) {
   if (drawn.size) {
     const data = Object.fromEntries([...drawn].filter(([, d]) => d.traces).map(([slug, d]) => [slug, diagramData(d.spec, d.traces)]));
     if (!/<\/body>/i.test(html)) errors.push(`${rel}: has a diagram but no </body> for its data block`);
-    html = html.replace(/<\/body>/i, `${dataBlock(data)}\n</body>`);
+    html = html.replace(/<\/body>/i, `${dataBlock(data)}\n${SITE_JS}\n</body>`);
   }
   html = html.replace(/\{\{\s*(page|site)\.([A-Za-z0-9_-]+)\s*\}\}/g, (all, scope, key) => {
     const v = (scope === 'page' ? page : site)[key];

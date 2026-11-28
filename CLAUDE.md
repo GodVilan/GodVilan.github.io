@@ -76,7 +76,7 @@ eval numbers, and what went wrong.
   5. *One small script:* `assets/js/site.js` as above. Animations live in site.css, inside
      `@media (prefers-reduced-motion: no-preference)`.
   6. *Budgets.* Lighthouse mobile performance ≥95 on `/` and every case study, CLS 0, axe 0
-     violations, every control reachable and usable by keyboard.
+     violations at 1440 and 375px (`npm run a11y`), every control reachable and usable by keyboard.
   7. *Looping motion must be pausable* (WCAG 2.2.2): a visible Pause/Play button; runs only while
      on screen and the tab is visible; off under reduced motion.
 - **Hosting:** Vercel (existing project). `cleanUrls: true`, `trailingSlash: false`.
@@ -107,6 +107,82 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 `repeating-linear-gradient(-45deg, paper 0 14px, ink 14px 28px)`, decorative and `aria-hidden`.
 
 ## 6. Status — update at the end of every phase
+
+**Phase D2 (trace buttons and step popovers, DYNAMIC.md): complete 2026-11-27 on branch
+`dynamic`, awaiting Srikanth's commit.** Clean `rm -rf dist .build && npm run build && npm run
+check`: 0 errors, 0 warnings, 94 facts, all verified.
+- **`assets/js/site.js`** (new; 3,903 B gzipped after the follow-ups, budget 10 KB), loaded only on diagram pages as
+  `<script src="/assets/js/site.js" defer>` after the diagram-data block (build.mjs `SITE_JS`).
+  It reads only `#diagram-data`; CSP unchanged; no inline scripts, handlers or style attributes
+  (popover position is set through the CSSOM).
+- **Trace buttons:** before each diagram figure with traces, a `role="group"` with one
+  `<button aria-pressed>` per trace plus Clear, and a polite live region that states the source
+  item, label, the path's step names and the outcome. Selecting a trace sets `.trace-on` and
+  `.on` on both SVGs, so a width switch (h <-> v) keeps it. The whole path shows at once: **no
+  drawing at any motion setting**, by Srikanth's brief ("D2 has no animation; that's D3"), though
+  DYNAMIC.md D2.1 mentions a 250 ms/edge draw. Faded nodes keep their text at >= 4.5:1 (code-node
+  text turns ink on the faded box). DARE-Rec (no traces) gets no buttons, only popovers.
+- **Step popovers:** JS turns each SVG from `role="img"` into `role="group"`, hides the edge and
+  label groups from AT, and makes every node a `role="button"` with tabindex 0, aria-expanded and
+  aria-controls, named from its own text (Chrome: "CODE Input checks deterministic rules"; an
+  aria-label failed axe's label-content-name-mismatch). Keyboard focus, hover (mouse), tap, Enter
+  or Space open it; Escape closes it and returns focus to the node; an outside click closes it.
+  Content: kind, name, the page's "What each step does" line (node `sub` as fallback),
+  `file · fn`, and with a trace selected, that run's note for the step (each visit if repeated).
+  Placement: below the node, above it only if it fits there clear of the sticky header and not
+  below; never over the node; width min(320px, viewport - 24px). **`file · fn` is text, not a
+  GitHub link:** no node carries a pinned URL or line number (DYNAMIC.md D2.2 asks for one).
+- **diagram.mjs** emits hooks: `g.dg-node[data-node][data-kind]` with `.dg-hit` (transparent, the
+  row band: 65px tall at 320) and `.dg-ring` (focus ring, stroke none until site.css draws it),
+  `.dg-box`, and `path.dg-edge[data-edge="from>to"]`; groups `.dg-edges/.dg-nodes/.dg-labels`.
+  Invisible without JS. `main` is `position: relative` (the popover's containing block).
+- **check.mjs:** a script src other than site.js, site.js without defer, a diagram page that
+  doesn't load it exactly once, and site.js over 10,240 B gzipped are errors; the summary prints
+  the gzipped size. All four (plus the inline-script rule) negative-tested on a scratch copy.
+- **Browser (in-app, Chromium):** keyboard only on Scholium (Tab to a trace button, Enter, Tab
+  into nodes, Escape returns focus, a click inside then Escape returns focus, outside click
+  closes); hover at 1024; 1440 keeps the trace after a width switch. Every node's popover on all
+  five case pages, with no trace and with each trace: 125 checks at 320, 119 at 375 (mobile
+  emulation, touch points 5): none past the viewport horizontally, none over its node, none
+  under the header, page overflow 0. At 320 a long run note can fit neither side; it then opens
+  below and the page scrolls to the rest. No transition or animation on any D2 element.
+- **JS off (CDP, script execution disabled):** no buttons, no popover, SVGs keep `role="img"`, no
+  tabbable nodes, Recorded runs intact (3/1/3/2/0), the diagram looks as before.
+- **Lighthouse 12.8.2 mobile, two runs each, final build:** home 99 / 100 / 100 / 100 (LCP 1.8 s,
+  TBT 0, CLS 0); /work/scholium 97 / 100 / 100 / 100 (LCP 2.5–2.6 s, TBT 0, CLS 0). Same as Phase 7.
+- **axe-core 4.14.1 (injected over CDP), 7 pages at 1440 and 375, as loaded and with a trace
+  selected and a popover open:** 0 violations at 1440. At 375 a pre-existing
+  scrollable-region-focusable (fixed in the follow-ups below).
+- **Not verified:** Safari, Firefox, a real touch device, a screen reader (VoiceOver/NVDA).
+- **D2 follow-ups (Srikanth, 2026-11-27), applied:**
+  - **`npm run a11y`** (new `scripts/a11y.mjs`, zero npm deps: headless Chrome over CDP; `CHROME=`,
+    `AXE=` (default: newest axe-core in ~/.npm/_npx), `BASE=` (default: starts serve.mjs on a free
+    port)). Every dist page at 1440 and 375 (mobile + touch emulation): axe as loaded; on diagram
+    pages axe again with a trace selected and a popover opened by keyboard; real Tab presses from
+    the top, failing on any stop inside the hidden layout or a visible node not reached. Then JS
+    off: every node's Chrome AX role (must not be button or focusable), no role/tabindex in the
+    HTML, SVGs keep role="img", no trace controls or popover. Exits 1 on anything. Rule 6 (§4,
+    DYNAMIC.md) and PLAN Phase 7 now name it. Final run: **axe 0 on all 7 pages at 1440 and 375,
+    both states; Tab reached every visible node, 0 hidden-layout stops** (Scholium 9/9,
+    Evidence Review 6/6, MedsGuard 11/11 top-down only, Deletion Audit 9/9, DARE-Rec 6/6);
+    **JS off: all nodes "ignored" in the AX tree** (inside role="img"), 0 role/tabindex attributes.
+  - **Scroll boxes:** every `.table-scroll` (7) and `pre` (5) on the case pages has
+    `tabindex="0" role="region"` and an aria-label naming it (e.g. "Scholium eval scorecard
+    table", "Commands to check my work"), with a 3px ink ring at 3px offset on `:focus-visible`
+    (checked by real Tab at 375). check.mjs fails a scroll box without all three.
+    Negative-tested on a scratch copy: a bare `pre` fails check and fails a11y at 375 only
+    (scrollable-region-focusable), which is how Phase 7 missed it; a missing aria-label fails check.
+  - **Hover (WCAG 1.4.13), real pointer in the in-app browser at 1024:** node → gap → popover,
+    1 s later still open; pointer off both closes it; outside click closes it. **Bug found and
+    fixed:** Escape closed a hover popover, then the node it had covered, under the still pointer,
+    opened its own. site.js now mutes hover-open after Escape until the pointer moves; re-tested:
+    stays closed, focus returns to the node, and hover works again after a move.
+  - **DYNAMIC.md:** the 250 ms/edge trace draw moved from D2 to D3 (item 3, no drawing under
+    reduced motion); D2 text matches what was built; a Backlog section holds the pinned
+    `file · fn` GitHub links (needs a sourced, pinned `url` per node).
+  - **Lighthouse after the follow-ups (two runs):** home 99/99 (LCP 1.8 s, CLS 0); Scholium 97/96
+    (LCP 2.6 s, CLS 0). Accessibility, Best Practices and SEO 100 on both.
+  - Clean build and check: 0 errors, 0 warnings.
 
 **Phase D1 (traces and step details, DYNAMIC.md): complete 2026-11-27, awaiting Srikanth's
 commit.** The Evidence Review verifier-repair trace is left out by Srikanth's decision (below). Done on
@@ -582,7 +658,8 @@ The footer links `/llms.txt` since Phase 6; it has no work-authorization line (d
 | 7 QA + launch checklist | QA complete 2026-11-27 (Lighthouse ≥97, axe 0, 42 width checks clean), awaiting commit; launch steps are Srikanth's |
 | 8 Video (after the recording) | not started |
 | D1 Traces and step details | complete 2026-11-27, check passes, awaiting commit; Evidence Review verifier-repair trace left out (Srikanth's decision) |
-| D2–D4 Dynamic layer | not started |
+| D2 Trace buttons, step popovers | complete 2026-11-27 on `dynamic` with follow-ups, check and a11y pass (axe 0 at 1440 and 375), awaiting commit; trace draw moved to D3; file · fn links in DYNAMIC.md Backlog |
+| D3–D4 Dynamic layer | not started |
 
 **Decided 2026-11-26:** work authorization is NOT shown anywhere on the site (`me.workauth` must stay unused). Location is shown as **"United States" only**: never a city or state anywhere (pages, meta, JSON-LD, llms.txt, OG image). This rule is about where Srikanth lives. An institution's own location (University of Central Missouri, Warrensburg, MO, on the résumé) is fine; do not flag or remove it. All four Orchestrate entries were solo. **Open inputs from Srikanth:** MedsGuard red-team counts (only once a real suite exists); updated résumé
 PDF (the current one quotes retracted numbers); the screen recording; repo renames (yes/no).
@@ -598,8 +675,10 @@ assets/fonts/<family>/    woff2 + OFL.txt per family
 assets/img/               og-image.png (scripts/og-image.mjs), screenshots
 content/person.json       name, jobTitle, sameAs, alumniOf for JSON-LD
 src/pages/llms.txt        rendered with facts like a page
+assets/js/site.js         the one script (D2+): trace buttons, step popovers
 scripts/build.mjs         build -> dist/
 scripts/check.mjs         integrity + link checks (fails the build)
+scripts/a11y.mjs          npm run a11y: axe at 1440 + 375, Tab order, JS-off semantics (CDP)
 scripts/serve.mjs         zero-dep local server for dist/
 scripts/og-image.mjs      npm run og: headless Chrome -> assets/img/og-image.png
 scripts/images.mjs        npm run images: sips -> 800/1200/1600w JPEGs of the screenshots

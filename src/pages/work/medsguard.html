@@ -95,7 +95,7 @@ next_name: Deletion Audit Agent
 
       <div class="back-grid">
         <div class="back-table">
-          <div class="table-scroll">
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Write-path checks and tests table">
             <table class="table table-boxed">
               <caption>The write-path checks and their unit tests (tests/). No test run is committed, so none of these is claimed as passing: not verified.</caption>
               <thead>
@@ -140,7 +140,7 @@ next_name: Deletion Audit Agent
       <div class="repro-main">
         <h2 id="repro-title" class="section-title-sm">Check my work</h2>
         <p>Needs the secrets listed under Setup in the README; the server refuses to start without them. The harness also needs a Gemini key.</p>
-        <pre><code>python -m unittest discover -s tests
+        <pre tabindex="0" role="region" aria-label="Commands to check my work"><code>python -m unittest discover -s tests
 python test_harness.py
 python test_live.py</code></pre>
         <p class="repro-note">test_harness.py calls the live model, as the README says. I have not run any of these for this page.</p>
