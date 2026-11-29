@@ -1,0 +1,31 @@
+{
+  "_readme": "Non-secret settings for the portfolio assistant (docs/redesign/ASSISTANT.md). Secrets never go here: the Anthropic key and the store credentials live only in Vercel env vars. scripts/check.mjs fails on anything key-shaped in this file, and on a ceiling that differs from the fact asst.ceiling (the case study quotes it).",
+  "ceiling": {
+    "daily_usd": 0.15,
+    "currency": "USD",
+    "note": "Durable daily spending ceiling: reserve the worst-case cost, then settle the actual cost. Fails closed when spent."
+  },
+  "rate_limit": {
+    "per_ip_per_minute": 6,
+    "per_ip_per_day": 30
+  },
+  "store": {
+    "key_prefix": "site:assistant:"
+  },
+  "model": {
+    "id": null,
+    "note": "pinned in A2"
+  },
+  "eval_set": {
+    "file": "content/assistant-evals.json",
+    "sha256": "845660516c8ebfc27bc436674eff03922ed18b856bf42fff798540a43e1e360e",
+    "note": "Frozen 2026-11-28 (40 + sen-07 = 41 items). check.mjs fails if the file's sha256 differs. A new version means a new file version and a new sha, recorded here and in CLAUDE.md §6."
+  },
+  "retrieval": {
+    "method": "bm25",
+    "k1": 1.2,
+    "b": 0.75,
+    "heading_weight": 2,
+    "note": "scripts/bm25.mjs; why there are no embeddings is in its header comment."
+  }
+}

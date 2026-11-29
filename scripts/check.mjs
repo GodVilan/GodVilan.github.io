@@ -6,6 +6,8 @@ import { join, dirname, relative, sep, posix as pp } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { validateTraces, nodeDetailErrors, diagramData } from './traces.mjs';
+import { buildIndex, evalErrors, leaks, INDEX_FILE, EVALS_FILE, CONTACT } from './assistant-index.mjs';
+import { createHash } from 'node:crypto';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -414,14 +416,92 @@ for (const rel of files.filter((f) => f.endsWith('.css'))) {
   }
 }
 
+// ---- the assistant (ASSISTANT.md A1): its index, config and eval set
+// The index is rebuilt from dist/ and must match api/_assistant/index.json (the index rules run
+// again inside buildIndex); no copy of it may be in dist/, which is what Vercel serves.
+const assistantSummary = [];
+{
+  const ixPath = join(ROOT, INDEX_FILE);
+  let stored = null;
+  if (!existsSync(ixPath)) err(INDEX_FILE, 'missing. Run `npm run build` first.');
+  else { try { stored = JSON.parse(readFileSync(ixPath, 'utf8')); } catch (e) { err(INDEX_FILE, `does not parse: ${e.message}`); } }
+  const manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')).pages : {};
+  const pages = htmlFiles.filter((f) => manifest[f] && f !== '404.html').map((f) => ({ f, html: read(f) }))
+    .filter(({ html }) => !/<meta\s+name="robots"\s+content="[^"]*noindex/i.test(html))
+    .map(({ f, html }) => ({ url: manifest[f].url, title: ((html.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] ?? '').trim(), html, facts: manifest[f].facts }));
+  const fresh = buildIndex(pages, facts);
+  for (const m of fresh.errors) err(INDEX_FILE, m);
+  if (stored && JSON.stringify(stored) !== JSON.stringify(fresh.index)) err(INDEX_FILE, 'differs from what dist/ and facts.json produce (stale build?)');
+  for (const f of files) if (/(^|\/)[._]?assistant(\/|$)/.test(f)) err(f, 'the assistant index must not be in dist/ (it would be public)');
+  if (stored) {
+    const bytes = readFileSync(ixPath);
+    for (const f of files.filter((x) => x.endsWith('.json'))) if (readFileSync(join(DIST, f)).equals(bytes)) err(f, `is a copy of ${INDEX_FILE} (it would be public)`);
+    assistantSummary.push(`${stored.chunks.length} chunks, ${stored.facts.length} facts (${INDEX_FILE}, not served)`);
+  }
+
+  // content/assistant.json: the expected settings, nothing secret, and the ceiling equal to its fact.
+  const cfgRel = 'content/assistant.json';
+  let cfg = null;
+  try { cfg = JSON.parse(readFileSync(join(ROOT, cfgRel), 'utf8')); } catch (e) { err(cfgRel, existsSync(join(ROOT, cfgRel)) ? e.message : 'missing'); }
+  // No place in either assistant file: a US state name, postal code or "City, ST" form fails,
+  // except inside "University of Central Missouri" (generic patterns, scripts/assistant-index.mjs).
+  for (const rel of [cfgRel, EVALS_FILE]) {
+    if (!existsSync(join(ROOT, rel))) continue;
+    for (const l of leaks(readFileSync(join(ROOT, rel), 'utf8'), ['location'])) err(rel, `${l.label}: "${l.at}"`);
+  }
+  if (cfg) {
+    const d = cfg.ceiling?.daily_usd;
+    if (typeof d !== 'number' || !(d > 0) || cfg.ceiling?.currency !== 'USD') err(cfgRel, 'ceiling needs daily_usd (a positive number) and currency "USD"');
+    for (const k of ['per_ip_per_minute', 'per_ip_per_day']) if (!Number.isInteger(cfg.rate_limit?.[k]) || cfg.rate_limit[k] < 1) err(cfgRel, `rate_limit.${k} must be a positive integer`);
+    if (typeof cfg.store?.key_prefix !== 'string' || !cfg.store.key_prefix.endsWith(':')) err(cfgRel, 'store.key_prefix must be a string ending in ":"');
+    if (!cfg.model || !('id' in cfg.model) || (cfg.model.id !== null && typeof cfg.model.id !== 'string')) err(cfgRel, 'model.id must be present: null until A2 pins it, then a model id string');
+    const want = typeof d === 'number' ? `$${d.toFixed(2)}` : null;
+    if (!facts['asst.ceiling']) err('content/facts.json', 'needs fact asst.ceiling (the daily ceiling, sourced to content/assistant.json)');
+    else if (facts['asst.ceiling'].value !== want) err('content/facts.json', `asst.ceiling is "${facts['asst.ceiling'].value}" but ${cfgRel} says ${want}`);
+    const allKeys = (node, path = '') => (node && typeof node === 'object' ? Object.entries(node).flatMap(([k, v]) => [path + k, ...allKeys(v, `${path}${k}.`)]) : []);
+    for (const k of allKeys(cfg)) if (/(token|secret|password|passwd|api[_-]?key|credential)/i.test(k.split('.').pop())) err(cfgRel, `key "${k}" looks like a secret; secrets live in Vercel env vars only`);
+  }
+  // No secrets where the repo keeps code and content.
+  const SECRET = [/sk-ant-[A-Za-z0-9_-]{8,}/, /rediss?:\/\/[^\s"']*@/, /\b(?:ANTHROPIC_API_KEY|UPSTASH_REDIS_REST_TOKEN|KV_REST_API_TOKEN)\s*[=:]\s*["']?[A-Za-z0-9_-]{16,}/];
+  const scanFiles = ['content', 'src', 'scripts', 'api', 'assets/js'].map((d) => join(ROOT, d)).filter((d) => existsSync(d))
+    .flatMap((d) => walk(d)).filter((f) => /\.(json|mjs|js|html|txt|md|css)$/.test(f))
+    .concat([join(ROOT, 'vercel.json'), join(ROOT, 'package.json')]);
+  for (const f of scanFiles) {
+    const txt = readFileSync(f, 'utf8');
+    for (const re of SECRET) if (re.test(txt)) err(posix(relative(ROOT, f)), 'contains something shaped like a secret (an API key, token or credentialed URL)');
+  }
+
+  // The eval set: strata, gold anchors that are index chunks, gold facts that are in the index.
+  if (!existsSync(join(ROOT, EVALS_FILE))) err(EVALS_FILE, 'missing');
+  else if (stored) {
+    let evals = null;
+    try { evals = JSON.parse(readFileSync(join(ROOT, EVALS_FILE), 'utf8')); } catch (e) { err(EVALS_FILE, `does not parse: ${e.message}`); }
+    if (evals) {
+      for (const m of evalErrors(evals, stored, facts)) err(EVALS_FILE, m);
+      if (typeof evals.frozen !== 'boolean') err(EVALS_FILE, '"frozen" must be true or false');
+      // Frozen means frozen: the file's sha256 must equal the one recorded in content/assistant.json.
+      const sha = createHash('sha256').update(readFileSync(join(ROOT, EVALS_FILE))).digest('hex');
+      const want = cfg?.eval_set?.sha256;
+      if (evals.frozen && sha !== want) err(EVALS_FILE, `is frozen but its sha256 ${sha} differs from content/assistant.json eval_set.sha256 (${want ?? 'none'})`);
+      if (evals.frozen) assistantSummary.push(`eval sha256 ${sha.slice(0, 12)}…`);
+      const contact = CONTACT.split('#')[1];
+      if (!idsOf('index.html').has(contact)) err(EVALS_FILE, `refusals point to ${CONTACT}, but the homepage has no id="${contact}"`);
+      const by = {};
+      for (const it of evals.items ?? []) by[it.stratum] = (by[it.stratum] ?? 0) + 1;
+      assistantSummary.push(`eval set ${(evals.items ?? []).length} items (${Object.entries(by).map(([k, v]) => `${v} ${k}`).join(', ')}), ${evals.frozen ? 'frozen' : 'draft'}`);
+    }
+  }
+}
+
 // ---- summary
-const line = (k, v) => console.log(`  ${k.padEnd(10)} ${v}`);
+const line =(k, v) => console.log(`  ${k.padEnd(10)} ${v}`);
 console.log('check: dist/');
 line('pages', `${htmlFiles.length}  (${htmlFiles.join(', ')})`);
 line('links', `${linksChecked} internal checked, ${externalSkipped} external/mailto skipped`);
 line('facts', `${usedBy.size} used (${factCount.verified} verified, ${factCount.unverified} unverified, ${factCount.todo} todo) of ${Object.keys(facts).length} in facts.json`);
 line('weight', `heaviest ${heaviest.rel} at ${kb(heaviest.bytes)} incl. CSS/JS (limit ${kb(MAX_PAGE_BYTES)})`);
 line('script', jsGzip ? `${SITE_JS} ${jsGzip} B gzipped (limit ${MAX_JS_GZIP})` : 'none');
+line('assistant', assistantSummary.join('; ') || 'none');
 line('scanned', `${textFiles.length} text file(s) for placeholders and banned words`);
 for (const w of warnings) console.log(`  ! ${w}`);
 for (const e of errors) console.error(`  ✗ ${e}`);

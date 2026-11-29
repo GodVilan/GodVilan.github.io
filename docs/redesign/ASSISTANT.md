@@ -58,6 +58,17 @@ tag `v1-live`) is not reused. Its problems are the requirements list below.
 >
 >   Show it to me before freezing it. Stop.
 
+**As built (2026-11-28):** the index is written to `api/_assistant/index.json`, not
+`dist/.assistant/index.json`. vercel.json cannot make a file in the output directory return 404:
+`rewrites` run after the filesystem, `redirects` answer 3xx, `headers` cannot set a status, and
+`routes` cannot be combined with the `headers` and `cleanUrls` the site already uses. So the index
+is never in `dist/` at all, and check.mjs fails if any copy is. A2 bundles it into `api/ask.mjs`
+with an import or `functions["api/ask.mjs"].includeFiles`; not verified on Vercel yet (it depends
+on the build command running before the function is bundled). Chunking rules are in the header of
+`scripts/assistant-index.mjs`; why BM25 and no embeddings is in `scripts/bm25.mjs`. The eval set
+was frozen at v1.0 with 41 items: a seventh sensitive item (origin and nationality) was added, and
+every refusal points to `/#contact` only.
+
 ## A2 — API: `/api/ask` (Vercel function)
 
 > Phase A2. Create one serverless function, `api/ask.mjs`. It may add the Anthropic SDK as the

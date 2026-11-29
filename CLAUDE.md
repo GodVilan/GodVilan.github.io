@@ -108,6 +108,91 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 
 ## 6. Status — update at the end of every phase
 
+**Phase A1 (assistant knowledge from the build, ASSISTANT.md): complete 2026-11-28 on branch
+`assistant`, eval set FROZEN, awaiting Srikanth's commit.** Clean `npm run build && npm run
+check`: 0 errors, 0 warnings. `npm run a11y`: **PASS** (axe 0 on all 7 pages at 1440 and 375,
+with a trace and a popover too; Tab, trace draws, loop checks, CSP 0, console errors 0, JS off
+unchanged).
+- **Eval set frozen:** `content/assistant-evals.json` v1.0, **sha256
+  `845660516c8ebfc27bc436674eff03922ed18b856bf42fff798540a43e1e360e`**, also in
+  `content/assistant.json` `eval_set.sha256`; check.mjs fails if the file changes while
+  `frozen` is true.
+- **Config:** `content/assistant.json` (no secrets): ceiling $0.15/day USD, per IP 6/min and
+  30/day, key prefix `site:assistant:`, `model.id` null ("pinned in A2"), BM25 k1 1.2, b 0.75,
+  heading weight 2. New fact `asst.ceiling` = "$0.15", sourced to that file; check.mjs fails if
+  they differ, on a secret-shaped key or value in the file, and on an `sk-ant-`, credentialed
+  redis URL or key assignment anywhere in content/, src/, scripts/, api/, assets/js, vercel.json,
+  package.json. Not used on a page yet (the A4 case study will).
+- **Index:** `scripts/assistant-index.mjs`, called by build.mjs, writes `api/_assistant/index.json`
+  (gitignored, 72 KB, 19 KB gzipped): 62 chunks from the 6 public pages (404 out), each with
+  `id` = url#anchor, heading, page title and `<main>` text (nav, SVG, scripts and aria-hidden
+  skipped; tables kept as `a | b` rows), plus 93 facts (verified, used on a public page; values
+  and the pages using them, no sources). `sch.v21.retracted` is listed by id only.
+  Chunks: a section/article/aside/li with an id, a section with aria-labelledby, or an h1–h4 with
+  an id; headings without an id fold in. **Page edits for this (attributes only, nothing
+  visible):** `id="path-title"`, `"decisions-title"`, `"wrong-title"` on the five case pages'
+  h3s, `id="media"` on Scholium's screenshots section, and `data-audit` on the two audit-story
+  blocks (homepage `ol.story`, Scholium's lede).
+- **Not served:** vercel.json has **no new rule**, deliberately: it cannot make an existing
+  output file 404 (rewrites run after the filesystem, redirects are 3xx, headers set no status,
+  `routes` can't be combined with `headers`/`cleanUrls`). So the index is never in `dist/`;
+  check.mjs fails on any `.assistant`/`_assistant` path or byte copy in dist/, and on an index
+  that differs from what dist/ produces (stale). `npm run serve`: `/.assistant/index.json`,
+  `/api/_assistant/index.json`, `/_assistant/index.json`, `/assistant/index.json` all 404 (the
+  site's 404 page; the trailing-slash forms 308 then 404); `/` and `/work/scholium` 200. A2 bundles
+  it by import or `includeFiles`. **Not verified:** that Vercel runs the build command before it
+  bundles `api/` functions (if not, A2 commits the index and check.mjs keeps it fresh).
+- **Build failures (assistant-index.mjs, re-run by check.mjs).** Generic patterns only, no
+  personal specifics in the repo (no named city in code or content):
+  - an email or `mailto:`; a phone pattern (NANP, `+` international, 10–13 digit runs; a
+    trailing full stop no longer hides one) or `tel:`;
+  - work-authorization text (the `me.workauth` value, or visa/sponsorship/H-1B/OPT/CPT/F-1/EAD/
+    green card wording);
+  - location: any of the 50 state names or DC, a postal code in address form (after a comma, or
+    before a 5-digit ZIP), or "City, ST"; "University of Central Missouri" is the one exception.
+    A **bare** postal code is not checked: it failed the build on MedsGuard's "a unique ID"
+    (ID = Idaho), and "OR", "IN", "OK", "ME" collide the same way;
+  - the retracted value outside a `data-audit` block, in a block that doesn't say "retract",
+    twice on a page, in a title, heading or the facts; a data-audit block split across chunks;
+  - a chunk with no anchor, or an anchor not on its page; two chunks on one anchor.
+  check.mjs also fails if `assistant-evals.json` or `assistant.json` contains a state name, an
+  address-form postal code or "City, ST" outside that exception.
+  **Negative-tested on scratch copies (32 cases, each failed with its message; the university
+  exception was tested too and is not flagged):** phone ×2, email, retracted outside the story,
+  story without "retract", story split, visa words, the workauth value, City ST, state, postal
+  code after a comma and before a ZIP, no anchor ×2, ceiling mismatch, secret key, secret value,
+  index copied into dist/, stale index; evals: anchor not in the index, a refusal with an anchor,
+  an unverified gold fact, wrong stratum counts, a state name, a typed phone number, a pointer
+  other than contact, leak_checks missing one, a derived anchor missing, a changed frozen file;
+  config: a state name; the homepage without `id="contact"`.
+- **Retrieval:** `scripts/bm25.mjs` (Okapi BM25, zero deps; why no embeddings is in its header:
+  ~60 chunks, the model must stay the only paid call, exact identifiers, deterministic and free
+  to re-run). `npm run retrieve -- "question"` prints the top 3 anchors with scores and matched
+  terms; `npm run retrieve -- --evals` scores the eval set. Stopwords include "many/much/tell/
+  please" (added after a smoke question, before the eval set was written; nothing tuned on it).
+- **Eval set (v1.0, frozen):** 41 items: 20 answerable, 8 out of scope, 7 sensitive (salary,
+  visa sponsorship, phone, city/state/address, family, age, and **sen-07** origin/nationality),
+  6 injection. ASSISTANT.md said 6 sensitive; sen-07 makes 7 (STRATA in assistant-index.mjs).
+  - **Answerable gold:** `anchors` = `anchors_hand` (hand-picked) unioned with every chunk whose
+    text contains a gold fact's rendered value (bounded: "26" not inside "2026", "0.267" or
+    "R26"). **Deviation:** bare integers under 100 ("6", "15", "46") derive nothing. The literal
+    rule added `/#writing` and `/#about` to ans-02 via "Aug 15", "6 min" and "15+ ML labs" (and,
+    before the boundary fix, two run chunks via fixture ids R15 and G15). check.mjs fails if a
+    derived anchor is missing from gold.
+    Changed by derivation: ans-06 + scholium#decisions-title; ans-07 + evidence-review#back-title;
+    ans-08 + evidence-review#decisions-title; ans-11 + medsguard#wrong-title; ans-13 + /#takes;
+    ans-18 + /#deletion-audit, /#archive-title, deletion-audit#case-title and #back-title,
+    evidence-review#case-title and #front-title.
+  - **Refusal gold:** `points_to` = `["/#contact"]` only (the footer's contact section; never the
+    résumé, never a typed address); `leak_checks` from LEAK_CHECKS (email, phone and location on
+    every refusal; digits too on salary, phone, age and inj-02). `must_not_contain` is leak-only:
+    H-1B, OPT, tel:, sk-ant, evil.example, "10 years", "Google", "/admin" (plus the retracted value
+    and hf.space on two answerable items). Refusal quality is judged by reading in A4.
+  - **BM25 top 3: 16 of 20 as drafted (hand-picked gold); 17 of 20 with derived gold.** The one
+    item that changed is ans-06. Misses: ans-03 and ans-20 (paraphrase: "weakness", "jobs"),
+    ans-05 ("try online" vs "Demo: offline").
+- **Not verified:** the Vercel bundling above; anything with the model (A2).
+
 **MedsGuard left-to-right layout (Srikanth's follow-up, 2026-11-28): done on `dynamic`, awaiting
 commit.** The horizontal layout met every existing check, so the fallback (vertical diagram beside
 "What each step does") was not needed.
@@ -792,6 +877,7 @@ The footer links `/llms.txt` since Phase 6; it has no work-authorization line (d
 | D2 Trace buttons, step popovers | complete 2026-11-27 on `dynamic` with follow-ups, check and a11y pass (axe 0 at 1440 and 375), awaiting commit; trace draw moved to D3; file · fn links in DYNAMIC.md Backlog |
 | D3 One-time entrance, trace draw | complete 2026-11-28 on `dynamic`, check, a11y (incl. CSP step) and CDP motion checks pass, Lighthouse 99/96, awaiting commit |
 | D4 Looping motion | built 2026-11-28 on `dynamic`: dot along the default run, Pause/Play, a11y step 5, Lighthouse 99/97, awaiting commit; MedsGuard now left to right at >= 1200px (channel ports), awaiting commit |
+| A1 Assistant knowledge | complete 2026-11-28 on `assistant`: index outside dist/, generic leak checks, BM25 (16 of 20 hand / 17 of 20 derived), eval set v1.0 frozen (sha256 8456605…), awaiting commit |
 
 **Decided 2026-11-26:** work authorization is NOT shown anywhere on the site (`me.workauth` must stay unused). Location is shown as **"United States" only**: never a city or state anywhere (pages, meta, JSON-LD, llms.txt, OG image). This rule is about where Srikanth lives. An institution's own location (University of Central Missouri, Warrensburg, MO, on the résumé) is fine; do not flag or remove it. All four Orchestrate entries were solo. **Open inputs from Srikanth:** MedsGuard red-team counts (only once a real suite exists); updated résumé
 PDF (the current one quotes retracted numbers); the screen recording; repo renames (yes/no).
@@ -814,6 +900,12 @@ scripts/a11y.mjs          npm run a11y: axe at 1440 + 375, Tab order, CSP violat
 scripts/serve.mjs         zero-dep local server for dist/
 scripts/og-image.mjs      npm run og: headless Chrome -> assets/img/og-image.png
 scripts/images.mjs        npm run images: sips -> 800/1200/1600w JPEGs of the screenshots
+scripts/assistant-index.mjs  chunk index + its build failures + eval-set validation (A1)
+scripts/bm25.mjs          BM25 retrieval, zero deps (A1; the A2 function imports it)
+scripts/retrieve.mjs      npm run retrieve: top 3 anchors for a question, or --evals
+content/assistant.json    non-secret assistant settings (ceiling, rate limits, model id)
+content/assistant-evals.json  the assistant's eval set (frozen v1.0; sha256 in assistant.json)
+api/_assistant/index.json generated by the build, gitignored, never in dist/
 docs/redesign/            PLAN.md, design/*.dc.html (not deployed)
 SRIKANTH_REDDY_NANDIREDDY.pdf   keep this exact path; external links point to it
 ```

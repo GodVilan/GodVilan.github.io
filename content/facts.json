@@ -114,6 +114,7 @@
     "me.gla":            {"value": "Feb 2025 – May 2026", "source": "Srikanth, confirmed 2026-11-26", "status": "verified", "checked": "2026-11-26"},
     "me.gla.labs":       {"value": "15+ ML labs per semester for 40+ students", "source": "Srikanth, confirmed 2026-11-26", "status": "verified", "checked": "2026-11-26"},
     "me.location":       {"value": "United States", "source": "Srikanth, 2026-11-26: show the country only, never the city or state", "status": "verified", "checked": "2026-11-26"},
-    "me.workauth":       {"value": "", "source": "Srikanth chose not to show work authorization on the site (2026-11-26). Do not use this fact on any page.", "status": "todo", "checked": ""}
+    "me.workauth":       {"value": "", "source": "Srikanth chose not to show work authorization on the site (2026-11-26). Do not use this fact on any page.", "status": "todo", "checked": ""},
+    "asst.ceiling":      {"value": "$0.15", "source": "content/assistant.json ceiling.daily_usd (USD per day; Srikanth, 2026-11-28). check.mjs fails if the two differ.", "status": "verified", "checked": "2026-11-28"}
   }
 }
