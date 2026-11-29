@@ -5,7 +5,8 @@
 // What goes in: the <main> text of every public page (not the 404), split into chunks, plus the
 // facts.json values those pages use. Nothing else: no résumé PDF, no nav or footer, no hand-written
 // knowledge base. Skipped inside <main>: <nav>, <svg> (diagram labels are repeated in the page
-// text; check.mjs enforces that), <script>, <style>, <template>, and anything aria-hidden or hidden.
+// text; check.mjs enforces that), <script>, <style>, <template>, anything aria-hidden or hidden, and
+// the assistant's entry link (data-ask: a control, not content).
 //
 // Chunks: a chunk is one addressable section of a page, so every citation can link to it.
 //   - A <section>, <article>, <aside> or <li> with an id starts a chunk anchored at that id
@@ -111,7 +112,7 @@ export function extractChunks(html, url) {
       continue;
     }
     const frame = { tag, owner: null, skip: false, heading: null, audit: false };
-    const hidden = attr(attrs, 'aria-hidden') === 'true' || attr(attrs, 'hidden') !== null;
+    const hidden = attr(attrs, 'aria-hidden') === 'true' || attr(attrs, 'hidden') !== null || attr(attrs, 'data-ask') !== null; // data-ask: the assistant's own button label (A3), not knowledge
     if (SKIP.has(tag) || hidden) { frame.skip = true; skip++; stack.push(frame); continue; }
     if (skip) { stack.push(frame); continue; }
 

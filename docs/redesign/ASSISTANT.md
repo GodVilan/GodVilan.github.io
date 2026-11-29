@@ -10,7 +10,7 @@ tag `v1-live`) is not reused. Its problems are the requirements list below.
 | It attached "sources" to refusals | Citations only on answers, each linking to a page section (`/work/scholium#back`). A refusal has no citations, and a test checks that. |
 | Only an in-memory, per-instance rate limit; no daily cap | A durable daily spending ceiling (reserve, then settle, as in Scholium's ledger) plus a per-IP limit. When the ceiling is spent, it fails closed with a polite message. |
 | A phone number in the knowledge base | The knowledge is built from public pages only. The build fails if a phone number or email pattern appears. |
-| It auto-opened over the hero on first visit | Closed by default. A small "Ask about my work" link opens it. The site works fully without JS. |
+| It auto-opened over the hero on first visit | Was: closed by default. **Changed by Srikanth (2026-11-28, A3 rebuild):** Sri auto-opens once per visitor, ~2 s after load, non-modal, without moving focus, and only when `GET /api/ask` says open. The site works fully without JS. |
 | No evaluation | A frozen eval set (~40 questions) with the results published on its case-study page and enforced by a gate. |
 
 ## Rules (added to CLAUDE.md in A0)
@@ -127,6 +127,94 @@ comes right after the model call (step 6), before the number check (7) and the c
 >   JavaScript, with the email link.
 > - The CSP stays `connect-src 'self'`. Lighthouse and axe budgets hold. Stop.
 
+**Built 2026-11-28, then rebuilt the same day as "Sri" (Srikanth's second A3 brief).** The first
+build (a hero/title-band button opening a modal `<dialog>`) is gone; what stands now follows v1-live's
+Sri (`git show v1-live:index.html` SRI ASSISTANT block, `main.js` "Sri" section, `styles.css`
+`.sri-*`), restyled in the current tokens (accent for amber, ink and paper, the site's fonts), and
+backed by the A2 function. CLAUDE.md's "never show the Sri chatbot" rule now means the old v1 one.
+- **Status first:** `GET /api/ask` answers `{"open": true|false}` from `ASSISTANT_ENABLED` alone (exactly
+  `"true"`), with no Redis and no model call, `Cache-Control: public, max-age=60, s-maxage=60`
+  (`STATUS_CACHE`; 1 test, 2 new mutants). `assets/js/ask.js` (every page, deferred, ≤2 KB gzipped)
+  asks it; unless it says open nothing is added (no dock, no panel) and the `/#contact` links stay the
+  way in. `scripts/serve.mjs --ask-status=open|closed` stubs only that GET locally (the `site-sri-open`
+  launch config); without the flag the local status is the 404 page, so Sri stays hidden.
+- **Dock (ask.js):** fixed bottom-right at 26px plus `env(safe-area-inset-*)`; the nudge "Hi, I'm Sri —
+  ask me anything" (aria-hidden; the button carries the name) and a 58px round accent button, "Open Sri,
+  Srikanth's AI assistant", with a bolt icon (inline SVG; the font has no ⚡). Ring and bob: 3 cycles of
+  1.6 s = 4.8 s (v1 used 2.4 s / 2.6 s, which would pass 5 s), then nothing runs; none under reduced
+  motion. **Phones (<768px, Srikanth 2026-11-29):** the dock appears on the visitor's first scroll (one
+  passive listener; a page that loads already scrolled shows it at once), so it never sits over the
+  first screen; its ring and bob start then. Auto-open timing is the same as on desktop (closing an
+  auto-opened panel shows the dock, because focus returns to its button). **The nudge, at every width
+  (Srikanth 2026-11-29):** it bobs its 3 cycles, then fades out (`sri-rest`, 300 ms), so at rest only
+  the button shows; under reduced motion it is never shown (`display: none` outside the motion
+  block). `html.has-sri` adds the dock's height (+24px) to the footer's bottom padding and to
+  `scroll-padding-bottom`.
+- **The overlap rule (Srikanth 2026-11-29; `npm run a11y` step 6):**
+  - **Strict at every width:** no text under the dock as loaded (on phones it is hidden there) and at
+    the page end; no focusable control under it, even partly, when scrolled into view or when reached
+    by real Tab presses. That is WCAG 2.4.11 Focus Not Obscured (Minimum), held stricter than the
+    criterion's "not entirely hidden". One exception, forced by geometry: a control taller than the
+    free band (the viewport less `scroll-padding` top and bottom), such as MedsGuard's 1,205px
+    "Write-path checks and tests" table region at 375, can never be wholly clear; it passes when its
+    top edge sits in the band above the dock (its start and the top of its focus ring are visible),
+    and the report names it. ask.js helps here: on `focusin`, a control that overlaps the button is
+    scrolled with `scrollIntoView({ block: 'nearest' })`, which honours `scroll-padding-bottom` (the
+    browser by itself only scrolls a focused element that is fully out of view).
+  - **At 1440px and up, also strict at every scroll position** (25px steps): beside a 1200px column
+    there is room for the button outside the text, and with the nudge gone at rest nothing covers
+    text.
+  - **Below 768px, reported as numbers, not failures:** the coverage right after the first scroll
+    (one wheel notch) and over the whole page.
+  - **Why:** on a phone the 58px button sits inside the full-width text column, so as the page scrolls
+    some line always passes under it: 62–72% of positions on the long pages at 375 (measured
+    2026-11-29). No placement fixes that at every position, and a check that cannot pass is not a
+    check. What can be guaranteed is what a reader acts on: the first screen (the dock waits for a
+    scroll), the page's end (the footer padding), and every control they scroll to or Tab to
+    (`scroll-padding-bottom`). Text passing under a fixed corner button while scrolling stays
+    readable a moment later; a focused control hidden under it does not.
+- **Panel (assistant.js, ≤10 KB gzipped, loaded on the first open):** a non-modal `role="dialog"` card,
+  380px, bottom-right, scaling up from its corner (260 ms, motion only); on phones full width at the
+  bottom, at most 85vh. Header: "Sri" avatar, the green dot (only exists when open), "Srikanth's AI
+  assistant", ×. Greeting: "Hi, I'm **Sri**, Srikanth's AI assistant. I answer only from this site's
+  pages, and I link the section each answer comes from. For anything else, I'll point you to his
+  contact links." Three chips, recruiter-facing (label → question, BM25 top 3 by `npm run retrieve`):
+  - "Flagship project?" → "What is his flagship project?": 1. `/#scholium` (the homepage's "01 ·
+    Flagship · Scholium"), 2. `/work/scholium#case-title`, 3. `/work/scholium#media`.
+  - "Open to which roles?" → "Which roles is Srikanth open to?": 1. `/#hero-title` (the eyebrow "Open to
+    AI Engineer & ML roles"), 2. `/work/dare-rec#case-title`, 3. `/work/medsguard#run-medsguard-S13`.
+  - "Orchestrate results?" → "How did he place in the HackerRank Orchestrate competitions?": 1.
+    `/work/deletion-audit#case-title`, 2. `/work/evidence-review#case-title`, 3. `/#takes` (the four
+    ranks).
+  Rejected: "What is Srikanth's / his strongest (agent) project?" (top 3: DARE-Rec's scorecard and
+  Scholium's "What went wrong" / screenshots), "Which roles is he looking for?" (no relevant anchor).
+  **Chip questions are chosen for the UI and kept out of the eval scoring argument:** they are not eval
+  items, and A4's scores must not count them or cite them as evidence. (The third is word-for-word
+  ans-18's question; A4 scores ans-18 as an eval item like any other and must not present the chip as
+  extra evidence.) The chips and each one's relevant anchors live in `content/assistant.json`
+  `ui.chips`; check.mjs fails if assistant.js `CHIPS` differs, an anchor is not an index chunk, none
+  is in BM25's top 3, or a banned word appears. Conversation in a `role="log"`: visitor
+  right (accent), Sri left (paper); typing dots built with `createElement`, with a visually hidden
+  "Sri is looking through the site…", blinking 4 times. Answers render like v1's `sriRender` (bold,
+  italic, code, "- " and "1. " lists) as DOM nodes; a "✓ source(s):" line links each citation's
+  `url#id` (same-site `/path#id` only). Refusal, switched off, budget, rate limit, invalid and
+  unavailable: a bold title, the server's message, "Srikanth's contact links" (`/#contact`), no
+  sources. Field and → send (SVG arrow), the v1 footer line reworded ("answers only from this
+  site's pages · declines anything off-topic") and the stored line ("No question or answer text is
+  stored or logged: only request counts and cost.").
+- **Opening:** by the button, focus moves to the field; Escape (from inside the panel) and × close it
+  and return focus to the button. **Auto-open:** once per visitor, about 2 s after `load`, non-modal,
+  focus stays where it was. `localStorage` `sri-auto-opened` = `"1"` is set the moment it auto-opens
+  (or when the visitor first opens Sri); every storage call is in try/catch, and if storage fails it
+  opens at most once per page view. Following a source or the contact link closes the panel.
+- **JS off:** a `<noscript>` "Ask about my work" link to `/#contact` under the hero buttons and in each
+  title band (src/partials/ask.html). With JS on it is not rendered, so it causes no layout shift.
+- **Checks:** check.mjs: ask.js once on every page; assistant.js never static; the entry only inside
+  `<noscript>`; no HTML parsing, style writes, string eval or other origins (the SVG namespace aside)
+  in either file; storage only in ask.js and only `getItem/setItem(AUTO_KEY)` with `'1'`; the 3 chips
+  as above; no `infinite` animation in any stylesheet. `npm run a11y` step 6 (CLAUDE.md §6).
+- **Index:** the entry link (`data-ask`, inside `<noscript>`) is skipped; A3 changed no index bytes.
+
 ## A4 — Evaluation, gate and case study
 
 > Phase A4.
@@ -142,3 +230,12 @@ comes right after the model call (step 6), before the number check (7) and the c
 > - Add `make`-style npm scripts, `eval` and `gate`, and a CI step that fails on a regression.
 > - Build `/work/assistant` on the case-study template: the diagram (from the code), the
 >   scorecard, what went wrong, and how to reproduce. Stop.
+
+**Eval notes for A4 (recorded 2026-11-28; the frozen eval file's items are unchanged):**
+- **Education is past tense.** On the preview the assistant answered that the M.S. was "due May
+  2026", which says Srikanth hasn't graduated. The fact was ambiguous ("..., May 2026"); `me.ms` now
+  reads "M.S. Data Science & AI, University of Central Missouri, completed May 2026" (Srikanth,
+  checked 2026-11-28). When A4 reads the answers, any answer about education (ans-19 and any other
+  that mentions a degree) fails if it uses future or pending wording: "due", "will graduate",
+  "expected", "is pursuing", "currently studying", "upcoming". The gold for ans-19 renders the fact,
+  so it already says "completed"; the frozen file's bytes and sha256 did not change.

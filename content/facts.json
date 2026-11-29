@@ -108,7 +108,7 @@
 
     "post.rag.date":       {"value": "Apr 6, 2026", "source": "Medium profile, 'Building a Semantic Research Assistant: A Production RAG Pipeline Over 150 arXiv Papers' (checked on the profile page 2026-11-27)", "status": "verified", "checked": "2026-11-27"},
     "post.rag.read":       {"value": "9 min", "source": "Medium read time (old site's Medium feed, 2026-11-17)", "status": "verified", "checked": "2026-11-17"},
-    "me.ms":             {"value": "M.S. Data Science & AI, University of Central Missouri, May 2026", "source": "Srikanth", "status": "verified", "checked": "2026-11-17"},
+    "me.ms":             {"value": "M.S. Data Science & AI, University of Central Missouri, completed May 2026", "source": "Srikanth, checked 2026-11-28 (completed, not due)", "status": "verified", "checked": "2026-11-28"},
     "me.gpa":            {"value": "4.0", "source": "Srikanth; transcript", "status": "verified", "checked": "2026-11-17"},
     "me.btech":          {"value": "B.Tech CSE (Hons.), CMR College of Engineering & Technology, 2024", "source": "Srikanth", "status": "verified", "checked": "2026-11-17"},
     "me.gla":            {"value": "Feb 2025 – May 2026", "source": "Srikanth, confirmed 2026-11-26", "status": "verified", "checked": "2026-11-26"},

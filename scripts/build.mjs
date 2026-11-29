@@ -13,7 +13,8 @@
 // Every @diagram needs its @runs on the same page and the reverse; a page with diagrams gets one
 // <script type="application/json" id="diagram-data"> before </body> (data for site.js, never run),
 // then <script src="/assets/js/site.js" defer>. A page with the Four Takes strip (ul.slates) gets
-// the script alone, for the D3 clapper snap.
+// the script alone, for the D3 clapper snap. Every page gets <script src="/assets/js/ask.js" defer>
+// last (A3: Sri's status check and dock).
 // <!-- @jsonld --> (in head.html) becomes the page's JSON-LD, chosen by front matter `schema:`:
 // `person` (homepage only) or `creativework` (case studies); nothing when unset. Person data
 // comes from content/person.json. `og_type:` sets og:type (default "website").
@@ -37,6 +38,10 @@ const PARTIALS = join(ROOT, 'src', 'partials');
 const ORIGIN = 'https://srikanthreddynandireddy.me';
 // Diagram pages load the one script (DYNAMIC.md D2): deferred, from 'self'. Pages read fully without it.
 const SITE_JS = '<script src="/assets/js/site.js" defer></script>';
+// Sri (ASSISTANT.md A3): every page loads ask.js, which asks GET /api/ask whether the assistant is
+// open and only then adds the dock; assistant.js (the panel) is added on demand, never as a static
+// <script>. src/partials/ask.html is the JS-off fallback (a <noscript> link to /#contact).
+const ASK_JS = '<script src="/assets/js/ask.js" defer></script>';
 const SLATES = /<ul class="slates"/; // a page with the Four Takes strip loads site.js (D3 clapper)
 const OG_IMAGE = '/assets/img/og-image.png'; // made by scripts/og-image.mjs, committed
 const ROOT_FILES = ['SRIKANTH_REDDY_NANDIREDDY.pdf', 'robots.txt'];
@@ -211,6 +216,7 @@ for (const file of walk(PAGES).filter(notJunk).sort()) {
     // D3: the Four Takes clapper snap needs site.js too (no data block).
     html = html.replace(/<\/body>/i, `${SITE_JS}\n</body>`);
   }
+  html = html.replace(/<\/body>/i, `${ASK_JS}\n</body>`);
   html = html.replace(/\{\{\s*(page|site)\.([A-Za-z0-9_-]+)\s*\}\}/g, (all, scope, key) => {
     const v = (scope === 'page' ? page : site)[key];
     if (v === undefined) { errors.push(`${rel}: unknown ${scope} variable "${key}" in ${all}`); return all; }

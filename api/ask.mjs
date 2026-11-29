@@ -13,6 +13,9 @@
 // Every response carries `x-assistant-index-sha256`: the sha256 of the index bytes this deployment
 // bundled, or "missing" if it bundled none. `npm run check` prints the local one to compare.
 //
+// Status:   GET -> 200 {"open": true|false} from ASSISTANT_ENABLED only (no Redis, no model),
+//           Cache-Control: public, max-age=60, s-maxage=60. assets/js/ask.js reads it on page load
+//           and shows nothing unless it says open.
 // Request:  POST, Content-Type: application/json, body {"question": "..."}; same origin only.
 // Response: JSON, Cache-Control: no-store.
 //   {kind: "answer", answer, citations: [{href: "/work/scholium#back-title", heading, page}], cost: {usd}, stored}

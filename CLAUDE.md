@@ -47,8 +47,11 @@ eval numbers, and what went wrong.
 - **No live demo claims.** Scholium's Space is offline (HF PRO cancelled Nov 2026). Never write
   "live" or link the old Space URL.
 - **Never show:** the retracted v2.1 MRR@5 0.990 as a current result (only inside the audit story,
-  marked retracted), the phone number, the Sri chatbot, skill bars, tool-logo walls, intro-level
-  certificates (Anthropic AI Fluency, Google "Data, Data, Everywhere", AWS Academy).
+  marked retracted), the phone number, the **old v1 "Sri" chatbot** (its hand-written knowledge base and
+  `api/ask.js`, removed in Phase 5), skill bars, tool-logo walls, intro-level certificates (Anthropic
+  AI Fluency, Google "Data, Data, Everywhere", AWS Academy). **The A3 "Sri" is allowed** (Srikanth,
+  2026-11-28): the v1 look and behaviour, backed only by the A2 function (`/api/ask`), shown only when
+  `GET /api/ask` says open.
 
 ## 4. Stack decisions (made; do not revisit without asking)
 
@@ -62,6 +65,10 @@ eval numbers, and what went wrong.
 - **JavaScript:** allowed as progressive enhancement only (Srikanth, 2026-11-27): one
   zero-dependency file, `assets/js/site.js`, deferred, under 10 KB gzipped, loaded from 'self'
   (CSP stays `script-src 'self'`). Every page must still read fully with JS off.
+  **Assistant exception (Srikanth's A3 briefs, 2026-11-28):** Sri has its own two files, never in
+  site.js: `assets/js/ask.js` (deferred on every page, ≤2 KB gzipped: the status check, the dock,
+  auto-open and its one localStorage flag) and `assets/js/assistant.js` (≤10 KB gzipped, the panel),
+  added by ask.js on demand and never as a static `<script>`.
 - **Rules for every D phase** (dynamic layer, `docs/redesign/DYNAMIC.md`):
   1. *Progressive enhancement.* With JS off every page reads fully: diagrams stay static and each
      recorded run also appears as a text list. JS only adds behaviour; it never reveals content
@@ -107,6 +114,123 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 `repeating-linear-gradient(-45deg, paper 0 14px, ink 14px 28px)`, decorative and `aria-hidden`.
 
 ## 6. Status — update at the end of every phase
+
+**Phase A3 (assistant UI "Sri", ASSISTANT.md): rebuilt 2026-11-28/29 on branch `assistant` after
+v1-live's Sri; Srikanth's 2026-11-29 decisions applied (phone scroll reveal, recruiter chips, Résumé
+PDF spacing, the overlap rule, the nudge fading at every width); awaiting his commit. No real API call
+was made.** Clean `npm run build && npm run check`: 0 errors, 0 warnings. `npm test` 25/25, `npm run
+mutants` 18/18 killed. `npm run a11y`: **PASS** (axe 0 on all 7 pages at 1440 and 375, CSP 0, console
+errors 0; the overlap rule below holds; at 1440 the full scan finds 0 overlap on all 7 pages).
+- **Fact fix (first A3 build, kept):** `me.ms` = "…, completed May 2026"; index sha256 `1aaa1e78…a200`
+  (the A2 preview bundled `daa0eb7c…`; redeploy). A4 note: education answers in future tense fail.
+- **Status:** `GET /api/ask` → `{"open": true|false}` from `ASSISTANT_ENABLED` only, no Redis, no model,
+  `Cache-Control: public, max-age=60, s-maxage=60`; other non-POST methods 405 (`Allow: GET, POST`).
+  New test (8 env values, an origin header, a missing index) and 2 mutants (any value open; not
+  cacheable). When not open: no dock, no panel, no assistant.js; `/#contact` links unchanged.
+- **Built (details in ASSISTANT.md A3):** `ask.js` (every page, 2,012 B gzipped, limit 2,048): status,
+  dock, auto-open, the one storage flag, the phone scroll reveal, the focus-clear handler; `assistant.js` (4,552 B gzipped, on demand): the v1 panel
+  (non-modal role="dialog", header with avatar / green dot / ×, greeting reworded to A2, 3 chips,
+  log, typing dots by createElement, user right / Sri left, "✓ source" links, refusals with the
+  contact link, → send, footer and stored lines), sriRender as DOM nodes. Dock 26px + safe area, ring
+  and bob 3 × 1.6 s = 4.8 s. **Changed from v1:** cycle 1.6 s (v1's 2.4/2.6 s × 3 would pass 5 s); a
+  bolt SVG for ⚡ (not in the font); **the nudge fades out after its 3 cycles at every width** (300 ms;
+  never shown under reduced motion), so at rest only the button shows; chips and controls are 44px
+  tall. The hero and
+  title-band buttons are gone; JS off keeps a `<noscript>` "Ask about my work" link to `/#contact`.
+  CLAUDE.md §3 and §4 updated (the A3 Sri is allowed; ask.js on every page).
+- **Phones (<768px), 2026-11-29:** the dock appears on the first scroll (one passive `scroll` listener,
+  `once`; a page loaded already scrolled shows it at once); its ring and bob start then. Auto-open
+  timing is unchanged; closing an auto-opened panel shows the dock (focus returns to its button). 26px
+  offset kept.
+- **Focus clear of the dock (2026-11-29, found by the new Tab check):** at 375 on MedsGuard, Tab put
+  focus on the "Write-path checks and tests" table while its lower part sat under the button; the
+  browser doesn't scroll a focused element that is already partly visible, so scroll-padding never
+  applied. ask.js now listens for `focusin` and, a task later (after the browser's own focus scroll,
+  which centred that tall region), if the focused element overlaps the button, calls
+  `scrollIntoView` (`nearest`, or `start` for a control taller than the free band); both honour
+  scroll-padding. Fitting it in the 2 KB budget took a compaction of ask.js (same behaviour): now
+  2,012 B gzipped of 2,048, so the next addition needs a budget decision. That region is 1,205px tall
+  on an 812px screen, so no position clears all of it; the Tab check passes a control taller than the
+  free band when its top edge is in the band above the dock, and names it (rule above). The Tab check
+  measures 50 ms after each press, after both scrolls.
+- **Chips (2026-11-29), recruiter-facing, chosen for the UI and kept out of the eval scoring argument**
+  (ASSISTANT.md A3), in `content/assistant.json` `ui.chips` with each one's relevant anchors; BM25 top 3:
+  "Flagship project?" → "What is his flagship project?": `/#scholium` @1; "Open to which roles?" →
+  "Which roles is Srikanth open to?": `/#hero-title` @1 (the "Open to AI Engineer & ML roles"
+  eyebrow); "Orchestrate results?" → "How did he place in the HackerRank Orchestrate competitions?":
+  `/#takes` @3 (@1 and @2 are the Deletion Audit and Evidence Review title bands). Rejected:
+  "strongest project" wordings (top 3 was DARE-Rec's scorecard and Scholium's "What went wrong" /
+  screenshots), "Which roles is he looking for?" (no relevant anchor). check.mjs: assistant.js `CHIPS`
+  must equal the config, anchors must be index chunks, one must be in the top 3, no banned words.
+- **Résumé PDF:** `.nav-cta-ext` now starts with `&nbsp;` in nav.html and case-header.html (a normal
+  space is dropped at the start of a flex item, as with "Four takes" in Phase 4). Desktop reads
+  "RÉSUMÉ PDF"; on phones the span stays visually hidden and the accessible name is "Résumé PDF".
+- **check.mjs:** ask.js once per page; assistant.js never static; the entry only in `<noscript>`; no HTML
+  parsing, style writes, eval or other origins in either file (SVG namespace aside); storage only in
+  ask.js as `getItem/setItem(AUTO_KEY)` with `'1'`; the 3 chips as above; **no `infinite` animation
+  in any stylesheet**. **Negative-tested on scratch copies, each FAIL with its message (10, before the
+  chip rule moved to the config):** another storage key, a value other than '1', sessionStorage,
+  localStorage in assistant.js, a chip that isn't an eval question, a chip whose gold misses BM25's top
+  3 (ans-20), 2 chips, the entry outside `<noscript>`, a page without ask.js, an infinite ring. **The
+  config-based chip rule (4 more, each FAIL):** assistant.js CHIPS differing from the config, an anchor
+  that isn't an index chunk, no relevant anchor in BM25's top 3, a banned word in a label.
+- **`npm run a11y` step 6 (standing; the stub answers GET from a flag, holds POSTs; nothing reaches a
+  server). Steps 1–5 now run with Sri closed.** Per width: closed (no dock, panel, padding or panel
+  script; the status was asked; noscript link not rendered; contact links present) on / and Scholium;
+  first visit: on phones the dock exists but is hidden at scroll 0 and a real wheel step shows it; dock
+  (name, 58×58, round, nudge, fixed, padded, 3 cycles each, ≤ 5 s), auto-open with
+  focus on a hero link: it opens ≥ 1.9 s after load, **focus stays on the link**, flag "1", role dialog
+  labelled "Sri", no aria-modal, 3 chips, greeting, stored line under the field, green dot; axe 0;
+  reload (phones: hidden and still until the first scroll): ring and bob running ×3, then after 5.2 s
+  nothing running and **no infinite animation**, no
+  auto-open; phone nudge visible then hidden at rest; another page: no auto-open; cleared storage:
+  auto-opens again; storage throwing: auto-opens, × returns focus, no second open on the page; user
+  open by real Enter: focus in the field, aria-expanded; typed question → POST JSON; typing dots
+  (3, in the log, announced text); canned answer: `strong`, a 2-item list, literal `<b>`/`<img>` (0
+  elements), "✓ sources:" with the 2 same-site links (3 hostile dropped), Sri left / visitor right,
+  focus back in the field; axe 0; a chip sends its question; refusal, closed, ceiling, limited, HTML
+  500, network error: title, message, contact link, no sources; axe 0 with the refusal; Escape and ×
+  return focus to the button; reopen loads the script once. **The overlap rule (Srikanth 2026-11-29;
+  why in ASSISTANT.md A3), every page:** strict at both widths: no text under the dock as loaded
+  (phones: hidden there, scrollY 0) and at the page end; no focusable control (`a[href]`, `button`,
+  inputs, `[tabindex]` ≥ 0, outside Sri) under it even partly, when scrolled into view and when
+  reached by real Tab presses from the top (WCAG 2.4.11, held stricter; a control taller than the free
+  band between scroll-padding top and bottom passes if its top edge is in the band above the dock, and
+  is named in the report). At 1440: also strict at every
+  scroll position (25px steps, after the dock's motion ends). At 375: the first-scroll (one real
+  wheel notch, deltaY 100) and full-scroll coverage are reported as numbers. axe 0 with the dock
+  shown. The nudge is hidden at rest at both widths and never shown under reduced motion.
+  Reduced motion: no animations at all, auto-open included. CSP 0, console errors 0 (the stub's own
+  429/500/503/failed lines excepted) at both widths.
+- **Negative run (scratch copy):** auto-open with `focus: true` → "auto-open … focusKept: false" at both
+  widths; `.sri-ring … infinite` → "cycles infinite", "running sri-ring, infinite 1" at both widths
+  (and check.mjs fails on it).
+- **Overlap results (final a11y run, 2026-11-29):** strict checks all pass. As loaded and at the page
+  end: 0 text under the dock on all 7 pages at both widths. Focusable controls scrolled into view:
+  15–46 per page, all clear; Tab stops: 21–53 per page, all clear (MedsGuard's table region at both
+  widths passes as taller than the free band, top edge clear). **1440, every scroll position: 0 of
+  194 / 10 / 143 / 207 / 178 / 245 / 254 positions** (home, 404, DARE-Rec, Deletion Audit, Evidence
+  Review, MedsGuard, Scholium): 0 overlap on all 7 pages once the nudge has faded. **375, reported:**
+  after the first scroll (scrollY 100) 1 text node under the button on DARE-Rec and on MedsGuard, 0
+  elsewhere; over the whole page 200 of 322 (home), 4 of 19 (404), 178 of 252, 293 of 405, 233 of 331,
+  331 of 467, 306 of 470 positions. Earlier runs this round: a `.sri-nudge` contrast hit at 375 (axe
+  ran mid-fade; the step now waits for the dock's animations to end) and the MedsGuard Tab failure
+  (fixed above).
+- **Lighthouse 12.8.2 mobile, Sri open (serve.mjs `--ask-status=open`, trace kept 4 s past load so the
+  auto-open happens inside it), two runs each, re-run 2026-11-29 after the header change (Lighthouse's
+  412px emulation is a phone, so the dock waited for a scroll that never came; the auto-open fired):**
+  home 99 / 99 (LCP 2.0 s, TBT 0, CLS 0); /work/scholium 97 / 96 (LCP 2.5 / 2.6 s, TBT 0, CLS 0); A11y,
+  BP, SEO 100. Every run requested `/api/ask` and then `assistant.js`. The 96 ran while scratch-copy
+  check runs were using the CPU; the round before gave 97 / 97. **Not re-run after the last round**
+  (nudge fading at every width, the focus handler): no layout changed. The nudge is a fixed overlay
+  that never takes space, and on Lighthouse's 412px phone the dock stays hidden without a scroll.
+  ask.js is now 2,012 B gzipped (it was under its 2,048 B budget at those runs too).
+- **Screenshots:** `.build/shots/sri-{dock,panel}-{1440,375}.png` (gitignored; the panel shows a stubbed
+  answer that says so).
+- **Not verified:** any real `/api/ask` call or the Vercel CDN honouring `s-maxage` on a function
+  response; Safari, Firefox, a real phone, a screen reader (the role="log" announcements);
+  `env(safe-area-inset-*)` on a notched phone (the viewport meta has no `viewport-fit=cover`, so it
+  is 0 today).
 
 **Phase A2 (API `/api/ask`, ASSISTANT.md): built 2026-11-28 on branch `assistant`, awaiting
 Srikanth's commit and his preview test. No real API call was made.** Clean `npm run build && npm run
@@ -990,7 +1114,8 @@ The footer links `/llms.txt` since Phase 6; it has no work-authorization line (d
 | D3 One-time entrance, trace draw | complete 2026-11-28 on `dynamic`, check, a11y (incl. CSP step) and CDP motion checks pass, Lighthouse 99/96, awaiting commit |
 | D4 Looping motion | built 2026-11-28 on `dynamic`: dot along the default run, Pause/Play, a11y step 5, Lighthouse 99/97, awaiting commit; MedsGuard now left to right at >= 1200px (channel ports), awaiting commit |
 | A1 Assistant knowledge | complete 2026-11-28 on `assistant`: index outside dist/, generic leak checks, BM25 (16 of 20 hand / 17 of 20 derived), eval set v1.0 frozen (sha256 8456605…), committed 62736bf |
-| A2 API `/api/ask` | built 2026-11-28 on `assistant`: zero-dep fetch function, Haiku 5.5 pinned, $0.0012 reservation, strict Upstash parsing, number + citation checks, 24 tests, 16/16 mutants killed, check and a11y pass; no real call made; awaiting commit and Srikanth's preview test |
+| A2 API `/api/ask` | built 2026-11-28 on `assistant`: zero-dep fetch function, Haiku 5.5 pinned, $0.0012 reservation, strict Upstash parsing, number + citation checks, 24 tests, 16/16 mutants killed, check and a11y pass; no real call made; committed e78ccc2 |
+| A3 Assistant UI | rebuilt 2026-11-29 on `assistant` as v1's "Sri": GET status, dock + auto-open (ask.js 2,012 B; phones: dock on first scroll; focus kept clear of the dock), panel (assistant.js 4,552 B), 3 recruiter chips (config-checked), nudge fades at every width, Résumé PDF spacing, overlap rule in a11y step 6 (stubbed), 25 tests, 18/18 mutants, a11y PASS; awaiting commit |
 
 **Decided 2026-11-26:** work authorization is NOT shown anywhere on the site (`me.workauth` must stay unused). Location is shown as **"United States" only**: never a city or state anywhere (pages, meta, JSON-LD, llms.txt, OG image). This rule is about where Srikanth lives. An institution's own location (University of Central Missouri, Warrensburg, MO, on the résumé) is fine; do not flag or remove it. All four Orchestrate entries were solo. **Open inputs from Srikanth:** MedsGuard red-team counts (only once a real suite exists); updated résumé
 PDF (the current one quotes retracted numbers); the screen recording; repo renames (yes/no).
@@ -1007,10 +1132,13 @@ assets/img/               og-image.png (scripts/og-image.mjs), screenshots
 content/person.json       name, jobTitle, sameAs, alumniOf for JSON-LD
 src/pages/llms.txt        rendered with facts like a page
 assets/js/site.js         the one script (D2+): trace buttons, step popovers, D3 entrances and trace draw, D4 loop dot + Pause/Play (case pages + home)
+assets/js/ask.js          A3: Sri's status check (GET /api/ask), dock, auto-open (once per visitor); adds assistant.js on demand
+assets/js/assistant.js    A3: Sri's panel (non-modal card, chips, POST /api/ask, DOM-only rendering); never loaded at page load
+src/partials/ask.html     A3: the JS-off <noscript> link "Ask about my work" -> /#contact, in the hero and the case band
 scripts/build.mjs         build -> dist/
 scripts/check.mjs         integrity + link checks (fails the build)
-scripts/a11y.mjs          npm run a11y: axe at 1440 + 375, Tab order, CSP violations during trace draws, D4 loop states, console errors, JS-off semantics (CDP)
-scripts/serve.mjs         zero-dep local server for dist/
+scripts/a11y.mjs          npm run a11y: axe at 1440 + 375, Tab order, CSP violations during trace draws, D4 loop states, A3 panel with /api/ask stubbed, console errors, JS-off semantics (CDP)
+scripts/serve.mjs         zero-dep local server for dist/ (--ask-status=open|closed stubs only GET /api/ask)
 scripts/og-image.mjs      npm run og: headless Chrome -> assets/img/og-image.png
 scripts/images.mjs        npm run images: sips -> 800/1200/1600w JPEGs of the screenshots
 scripts/assistant-index.mjs  chunk index + its build failures + eval-set validation (A1)

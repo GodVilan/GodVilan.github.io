@@ -9,6 +9,7 @@ import { validateTraces, nodeDetailErrors, diagramData } from './traces.mjs';
 import { buildIndex, evalErrors, leaks, INDEX_FILE, EVALS_FILE, CONTACT } from './assistant-index.mjs';
 import { createHash } from 'node:crypto';
 import { worstCaseNano, worstPromptBytes } from '../api/_lib/assistant.mjs';
+import { createBm25 } from './bm25.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -17,6 +18,14 @@ const MAX_PAGE_BYTES = 200 * 1024;
 // D2 (CLAUDE.md §4): the one script, deferred, from 'self', under 10 KB gzipped.
 const SITE_JS = '/assets/js/site.js';
 const MAX_JS_GZIP = 10 * 1024;
+// A3 (ASSISTANT.md): Sri. Every page loads ask.js (deferred): it asks GET /api/ask whether Sri is open
+// and only then adds the dock; assistant.js (the panel) is added on demand, never a static <script>.
+// The JS-off entry is a <noscript> link to /#contact.
+const ASK_JS = '/assets/js/ask.js';
+const ASSISTANT_JS = '/assets/js/assistant.js';
+const MAX_ASK_GZIP = 2048;
+const MAX_ASSISTANT_GZIP = 10 * 1024;
+const ASK_LABEL = 'Ask about my work';
 
 // CLAUDE.md §3: banned words in our prose (stems cover -ly / -ness / -ing forms).
 const BANNED = [
@@ -217,8 +226,21 @@ function checkTraces(rel, html, slugs) {
   // External scripts: only site.js, deferred; a page with a diagram or the Four Takes strip loads it once.
   const srcs = [...html.matchAll(/<script\b([^>]*)\ssrc\s*=\s*"([^"]*)"([^>]*)>/gi)];
   for (const [, pre, src, post] of srcs) {
-    if (src !== SITE_JS) err(rel, `<script src="${src}">: the only script allowed is ${SITE_JS}`);
-    else if (!/\sdefer\b/i.test(pre + ' ' + post)) err(rel, `${SITE_JS} must load with defer`);
+    if (src === ASSISTANT_JS) err(rel, `<script src="${src}">: Sri's panel must not load with the page; ${ASK_JS} adds it on demand`);
+    else if (src !== SITE_JS && src !== ASK_JS) err(rel, `<script src="${src}">: the only scripts allowed are ${SITE_JS} and ${ASK_JS}`);
+    else if (!/\sdefer\b/i.test(pre + ' ' + post)) err(rel, `${src} must load with defer`);
+  }
+  // A3: ask.js once on every page; at most one JS-off entry, inside <noscript>, a link to /#contact.
+  const entries = [...html.matchAll(/<a\b([^>]*\sdata-ask\b[^>]*)>([\s\S]*?)<\/a>/gi)];
+  const askLoads = srcs.filter((m) => m[2] === ASK_JS).length;
+  if (askLoads !== 1) err(rel, `must load ${ASK_JS} exactly once (Sri's status check; has ${askLoads})`);
+  if (entries.length > 1) err(rel, `has ${entries.length} assistant entry links (data-ask); one per page`);
+  for (const [whole, attrs, inner] of entries) {
+    if (!/\shref="\/#contact"/.test(attrs)) err(rel, 'the assistant entry link (data-ask) must go to /#contact without JS');
+    if (inner.replace(/<[^>]+>/g, '').trim() !== ASK_LABEL) err(rel, `the assistant entry link must read "${ASK_LABEL}"`);
+    const at = html.indexOf(whole);
+    const open = html.lastIndexOf('<noscript>', at);
+    if (open < 0 || html.lastIndexOf('</noscript>', at) > open || html.indexOf('</noscript>', at) < 0) err(rel, 'the assistant entry link (data-ask) must sit inside <noscript> (with JS, the dock is the entry)');
   }
   const needs = slugs.length ? 'a diagram' : /<ul class="slates"/.test(html) ? 'the Four Takes strip' : '';
   if (needs && srcs.filter((m) => m[2] === SITE_JS).length !== 1) err(rel, `has ${needs}, so it must load ${SITE_JS} exactly once (has ${srcs.filter((m) => m[2] === SITE_JS).length})`);
@@ -406,6 +428,44 @@ else {
   if (jsGzip > MAX_JS_GZIP) err(jsRel, `is ${jsGzip} bytes gzipped (limit ${MAX_JS_GZIP})`);
 }
 
+// ---- A3: Sri's two scripts. Sizes; no HTML parsing of anything (answers are DOM nodes), no style
+// writes (CSP style-src 'self'), no eval, no other origin (the SVG namespace aside); ask.js uses only
+// /api/ask (the status) and assistant.js; assistant.js only /api/ask. Storage: only ask.js, only
+// localStorage.getItem/setItem of its one auto-open key, value '1'.
+const jsSizes = {};
+const codeOf = (t) => t.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"\\])\/\/.*$/gm, '$1');
+const sriCode = {};
+for (const [src, max] of [[ASK_JS, MAX_ASK_GZIP], [ASSISTANT_JS, MAX_ASSISTANT_GZIP]]) {
+  const rel = src.slice(1);
+  if (!files.includes(rel)) { err(rel, 'missing'); continue; }
+  const raw = readFileSync(join(DIST, rel));
+  jsSizes[src] = gzipSync(raw, { level: 9 }).length;
+  if (jsSizes[src] > max) err(rel, `is ${jsSizes[src]} bytes gzipped (limit ${max})`);
+  const code = sriCode[src] = codeOf(raw.toString('utf8'));
+  for (const [re, what] of [
+    [/\b(?:innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|srcdoc)\b|document\.write|DOMParser/, 'parses HTML (build DOM nodes from text only)'],
+    [/\.style\b|setAttribute\(\s*['"]style|cssText/, 'writes styles (use classes in site.css)'],
+    [/\beval\s*\(|new\s+Function\b|\bsetTimeout\(\s*['"]/, 'evaluates strings as code'],
+    [/:\/\/(?!www\.w3\.org\/2000\/svg')/, 'names another origin (connect-src and script-src are \'self\')'],
+    [/\b(?:sessionStorage|indexedDB|document\.cookie|caches)\b/, 'stores something in the browser'],
+  ]) if (re.test(code)) err(rel, what);
+  const storage = [...code.matchAll(/\blocalStorage\b(\.\w+\(\s*\w+)?/g)];
+  if (src === ASSISTANT_JS && storage.length) err(rel, 'uses localStorage (only ask.js keeps the auto-open flag)');
+  if (src === ASK_JS) {
+    if (!/const AUTO_KEY = '[a-z-]+';/.test(code)) err(rel, "must name its one storage key as const AUTO_KEY = '...'");
+    for (const m of storage) if (!/^\.(getItem|setItem)\(\s*AUTO_KEY$/.test(m[1] ?? '')) err(rel, `uses localStorage other than getItem/setItem(AUTO_KEY): "${m[0]}"`);
+    for (const m of code.matchAll(/setItem\(\s*AUTO_KEY\s*,\s*([^)]*)\)/g)) if (m[1].trim() !== "'1'") err(rel, `stores ${m[1].trim()} under AUTO_KEY (only '1')`);
+  }
+  const strings = [...code.matchAll(/'(\/[^']*)'/g)].map((m) => m[1]).filter((x) => /^\/(?:assets|api)\//.test(x));
+  const allowed = src === ASK_JS ? ['/api/ask', ASSISTANT_JS] : ['/api/ask'];
+  for (const x of strings) if (!allowed.includes(x)) err(rel, `refers to ${x}; it may only use ${allowed.join(', ')}`);
+  if (!allowed.every((x) => strings.includes(x))) err(rel, `must use ${allowed.join(', ')}`);
+}
+// No CSS animation may loop forever (WCAG 2.2.2); Sri's ring and bob play 3 cycles.
+for (const rel of files.filter((f) => f.endsWith('.css'))) {
+  for (const m of read(rel).matchAll(/animation(?:-iteration-count)?\s*:[^;}]*\binfinite\b/g)) err(rel, `an infinite animation ("${m[0]}"): motion must stop by itself within 5 s or have a Pause control`);
+}
+
 // ---- stylesheets: url() references
 for (const rel of files.filter((f) => f.endsWith('.css'))) {
   const css = read(rel);
@@ -421,6 +481,7 @@ for (const rel of files.filter((f) => f.endsWith('.css'))) {
 // The index is rebuilt from dist/ and must match api/_assistant/index.json (the index rules run
 // again inside buildIndex); no copy of it may be in dist/, which is what Vercel serves.
 const assistantSummary = [];
+const sriChips = []; // A3: '"Flagship project?" /#scholium @1', ...
 {
   const ixPath = join(ROOT, INDEX_FILE);
   let stored = null;
@@ -541,6 +602,26 @@ const assistantSummary = [];
       if (evals.frozen) assistantSummary.push(`eval sha256 ${sha.slice(0, 12)}…`);
       const contact = CONTACT.split('#')[1];
       if (!idsOf('index.html').has(contact)) err(EVALS_FILE, `refusals point to ${CONTACT}, but the homepage has no id="${contact}"`);
+      // Sri's chips: chosen for the UI, not eval items (content/assistant.json ui.chips). assistant.js
+      // CHIPS must match the config (3, same order and text); each chip's relevant anchors must be index
+      // chunks, BM25 must rank one of them in the top 3, and no label or question may hold a banned word.
+      const chipSrc = (sriCode[ASSISTANT_JS] ?? '').match(/const CHIPS = \[([\s\S]*?)\n  \];/);
+      const chips = chipSrc ? [...chipSrc[1].matchAll(/\['((?:[^'\\]|\\.)*)',\s*'((?:[^'\\]|\\.)*)'\]/g)].map((m) => [m[1], m[2]]) : [];
+      const wantChips = (cfg?.ui?.chips ?? []).map((c) => [c.label, c.question]);
+      if (wantChips.length !== 3) err(cfgRel, `ui.chips needs exactly 3 chips (has ${wantChips.length})`);
+      if (JSON.stringify(chips) !== JSON.stringify(wantChips)) err(ASSISTANT_JS.slice(1), `const CHIPS ${JSON.stringify(chips)} differs from ${cfgRel} ui.chips ${JSON.stringify(wantChips)}`);
+      const bm25 = createBm25(stored.chunks, cfg?.retrieval ?? {});
+      const chunkIds = new Set(stored.chunks.map((c) => c.id));
+      for (const c of cfg?.ui?.chips ?? []) {
+        const anchors = Array.isArray(c.anchors) ? c.anchors : [];
+        if (!anchors.length) err(cfgRel, `chip "${c.label}": no relevant anchors`);
+        for (const a of anchors) if (!chunkIds.has(a)) err(cfgRel, `chip "${c.label}": anchor ${a} is not an index chunk`);
+        const top = bm25.search(c.question, 3).map((r) => r.id);
+        const rank = top.findIndex((id) => anchors.includes(id));
+        if (rank < 0) err(cfgRel, `chip "${c.label}": no relevant anchor in BM25's top 3 (${top.join(', ')})`);
+        for (const re of BANNED) if (re.test(`${c.label} ${c.question}`)) err(cfgRel, `chip "${c.label}": banned word`);
+        sriChips.push(`"${c.label}" ${top[rank] ?? 'miss'} @${rank + 1}`);
+      }
       const by = {};
       for (const it of evals.items ?? []) by[it.stratum] = (by[it.stratum] ?? 0) + 1;
       assistantSummary.push(`eval set ${(evals.items ?? []).length} items (${Object.entries(by).map(([k, v]) => `${v} ${k}`).join(', ')}), ${evals.frozen ? 'frozen' : 'draft'}`);
@@ -556,6 +637,7 @@ line('links', `${linksChecked} internal checked, ${externalSkipped} external/mai
 line('facts', `${usedBy.size} used (${factCount.verified} verified, ${factCount.unverified} unverified, ${factCount.todo} todo) of ${Object.keys(facts).length} in facts.json`);
 line('weight', `heaviest ${heaviest.rel} at ${kb(heaviest.bytes)} incl. CSS/JS (limit ${kb(MAX_PAGE_BYTES)})`);
 line('script', jsGzip ? `${SITE_JS} ${jsGzip} B gzipped (limit ${MAX_JS_GZIP})` : 'none');
+line('sri', `dock ${ASK_JS} ${jsSizes[ASK_JS] ?? '?'} B gzipped (limit ${MAX_ASK_GZIP}), every page; panel ${ASSISTANT_JS} ${jsSizes[ASSISTANT_JS] ?? '?'} B gzipped (limit ${MAX_ASSISTANT_GZIP}), on demand; chips ${sriChips}`);
 line('assistant', assistantSummary.join('; ') || 'none');
 line('scanned', `${textFiles.length} text file(s) for placeholders and banned words`);
 for (const w of warnings) console.log(`  ! ${w}`);

@@ -51,5 +51,13 @@
   "input": {
     "max_chars": 300,
     "max_body_bytes": 4096
+  },
+  "ui": {
+    "chips_note": "Sri's three question chips (assets/js/assistant.js CHIPS, same order and text). Chosen for the UI, for recruiters; not eval items and not part of any eval score. check.mjs fails unless BM25 ranks one of each chip's relevant anchors in the top 3 (npm run retrieve), every anchor is an index chunk, and no label or question has a banned word.",
+    "chips": [
+      { "label": "Flagship project?", "question": "What is his flagship project?", "anchors": ["/#scholium", "/work/scholium#case-title"] },
+      { "label": "Open to which roles?", "question": "Which roles is Srikanth open to?", "anchors": ["/#hero-title"] },
+      { "label": "Orchestrate results?", "question": "How did he place in the HackerRank Orchestrate competitions?", "anchors": ["/#takes"] }
+    ]
   }
 }

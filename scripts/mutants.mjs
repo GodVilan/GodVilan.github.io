@@ -32,6 +32,8 @@ const MUTANTS = [
   ['numbers: excerpts not retrieved also count', 'const bad = unsupportedNumbers(parsed.body, index.facts, chunks);', 'const bad = unsupportedNumbers(parsed.body, index.facts, index.chunks);'],
   // neighbours, for good measure
   ['closed: any value opens it', "if (env.ASSISTANT_ENABLED !== 'true')", 'if (!env.ASSISTANT_ENABLED)'],
+  ['status: any value reports open', "{ open: env.ASSISTANT_ENABLED === 'true' }", '{ open: !!env.ASSISTANT_ENABLED }'],
+  ['status: not cacheable', "{ 'cache-control': STATUS_CACHE }", "{ 'cache-control': 'no-store' }"],
   ['limits: per-minute check removed', 'if (perMinute > config.rate_limit.per_ip_per_minute) {', 'if (false) {'],
   ['citations: an unretrieved citation accepted', "for (const c of cited) if (!ids.has(c)) return { refuse: 'a citation that was not retrieved' };", ''],
   ['injection: excerpt text not escaped', "${esc(c.text)}", '${c.text}'],

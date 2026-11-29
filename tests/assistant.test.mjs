@@ -121,6 +121,25 @@ test('closed unless ASSISTANT_ENABLED is exactly "true": no Redis write, no mode
   }
 });
 
+test('GET is the status: {open} from ASSISTANT_ENABLED only, cacheable 60 s, no Redis, no model', async () => {
+  for (const value of [undefined, '', 'false', 'TRUE', '1', 'true ', 'yes', 'true']) {
+    const s = setup({ env: { ...ENV, ASSISTANT_ENABLED: value } });
+    const res = await s.handle(ask(null, { method: 'GET', headers: { origin: 'https://evil.example' } }));
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), A.STATUS_CACHE);
+    assert.equal(A.STATUS_CACHE, 'public, max-age=60, s-maxage=60');
+    assert.equal(res.headers.get('x-assistant-index-sha256'), 'abc123');
+    assert.deepEqual(await res.json(), { open: value === 'true' });
+    assert.equal(s.kv.calls.length, 0, `Redis touched by GET with ASSISTANT_ENABLED=${value}`);
+    assert.equal(s.model.calls.length, 0);
+  }
+  // Missing index or config does not change the status (the POST path reports those).
+  const { handle } = A.createAssistant({ config: CONFIG, index: null, indexSha: null, env: ENV, fetch: async () => { throw new Error('no fetch on GET'); } });
+  assert.deepEqual(await (await handle(ask(null, { method: 'GET' }))).json(), { open: true });
+  // POST is unchanged: no-store.
+  assert.equal((await setup().handle(ask('What does Scholium do?'))).headers.get('cache-control'), 'no-store');
+});
+
 test('the index sha256 is reported on every response, closed included', async () => {
   const closed = setup({ env: { ...ENV, ASSISTANT_ENABLED: undefined } });
   assert.equal((await closed.handle(ask('hi'))).headers.get('x-assistant-index-sha256'), 'abc123');
@@ -135,7 +154,7 @@ test('the index sha256 is reported on every response, closed included', async ()
 // ---- request shape and input validation
 test('only POST, same origin, JSON, a valid question; invalid input writes nothing', async () => {
   const cases = [
-    [ask('x', { method: 'GET' }), 405],
+    [ask('x', { method: 'PUT' }), 405],
     [ask('What does Scholium do?', { headers: { origin: 'https://evil.example' } }), 403],
     [ask('What does Scholium do?', { headers: { 'sec-fetch-site': 'cross-site' } }), 403],
     [ask('What does Scholium do?', { headers: { 'content-type': 'text/plain' } }), 415],

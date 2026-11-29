@@ -937,6 +937,184 @@ main { position: relative; } /* the step popover's containing block */
 .step-pop code { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .step-pop-run { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); display: grid; gap: 4px; }
 
+/* ---------- Sri, the assistant (ASSISTANT.md A3; layout after v1-live's Sri) ---------- */
+
+/* JS off: a link to the contact section under the hero buttons and in the title band. */
+.hero .ask-nojs { margin-top: 12px; }
+.case-band .ask-nojs { margin-top: 28px; }
+
+/* All of this exists only after GET /api/ask says open (assets/js/ask.js adds the dock and
+   html.has-sri). The footer grows by the dock's height and scroll targets stop above it, so the
+   dock never sits over the page's last links or a focused element scrolled into view. */
+:root { --sri-clear: calc(26px + 58px + 24px + env(safe-area-inset-bottom, 0px)); }
+html.has-sri { scroll-padding-bottom: var(--sri-clear); }
+.has-sri .site-footer { padding-bottom: var(--sri-clear); }
+
+.sri-dock {
+  position: fixed;
+  right: calc(26px + env(safe-area-inset-right, 0px));
+  bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sri-dock[hidden] { display: none; }
+/* The nudge shows only while it bobs (motion block below): 3 cycles, then it fades out, at every
+   width, so at rest only the 58px button remains. Under reduced motion it never shows. */
+.sri-nudge {
+  display: none;
+  position: relative;
+  padding: 9px 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 100px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  white-space: nowrap;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.sri-nudge::after {
+  content: "";
+  position: absolute;
+  right: -6px;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  background: var(--paper);
+  border-right: 1.5px solid var(--ink);
+  border-bottom: 1.5px solid var(--ink);
+  transform: translateY(-50%) rotate(-45deg);
+}
+.sri-bubble {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #FFFFFF;
+  box-shadow: 0 8px 24px rgba(17, 17, 17, 0.35);
+  cursor: pointer;
+}
+.sri-bubble:hover { background: var(--accent-text); }
+.sri-bubble svg { width: 26px; height: 26px; fill: currentColor; }
+.sri-ring { position: absolute; inset: 0; border: 2px solid var(--accent); border-radius: 50%; opacity: 0; pointer-events: none; }
+
+.sri-panel {
+  position: fixed;
+  right: calc(26px + env(safe-area-inset-right, 0px));
+  bottom: calc(26px + env(safe-area-inset-bottom, 0px));
+  z-index: 9;
+  display: flex;
+  flex-direction: column;
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  max-height: 78vh;
+  overflow: hidden;
+  border: var(--rule);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 24px 60px rgba(17, 17, 17, 0.35);
+  transform-origin: bottom right;
+}
+.sri-panel[hidden] { display: none; }
+.sri-head { display: flex; align-items: center; gap: 11px; padding: 12px 10px 12px 16px; background: var(--ink); color: var(--paper); }
+.sri-avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--accent-on-ink);
+  border-radius: 9px;
+  color: var(--accent-on-ink);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 600;
+}
+.sri-title { font-family: var(--font-body); font-size: 16px; font-weight: 700; line-height: 1.2; text-transform: none; color: var(--paper); }
+.sri-sub { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-family: var(--font-mono); font-size: 11px; color: var(--muted-dark); }
+.sri-dot { width: 7px; height: 7px; border-radius: 50%; background: #5FD08B; }
+.sri-x {
+  flex: none;
+  margin-left: auto;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--paper);
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+  --focus: var(--paper);
+  --focus-gap: var(--ink);
+}
+.sri-x:hover { color: var(--accent-on-ink); }
+
+.sri-body { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 16px; overflow-y: auto; overscroll-behavior: contain; }
+.sri-msg { max-width: 88%; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.sri-user { align-self: flex-end; padding: 9px 13px; border-radius: 13px 13px 4px 13px; background: var(--accent); color: #FFFFFF; font-weight: 500; }
+.sri-bot { align-self: flex-start; padding: 11px 13px; border: 1px solid var(--line); border-radius: 13px 13px 13px 4px; background: var(--paper); color: var(--ink-2); }
+.sri-bot p, .sri-bot li { color: var(--ink-2); }
+.sri-bot p + p, .sri-bot p + ul, .sri-bot p + ol, .sri-bot ul + p, .sri-bot ol + p { margin-top: 0.5em; }
+.sri-bot ul, .sri-bot ol { margin: 0.25em 0 0; padding-left: 1.2em; }
+.sri-bot ul { list-style: disc; }
+.sri-bot ol { list-style: decimal; }
+.sri-bot li + li { margin-top: 0.15em; }
+.sri-bot strong { color: var(--ink); }
+.sri-bot code { font-size: 0.9em; }
+.sri-note { border-left: 4px solid var(--accent); }
+.sri-cite { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line); font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+.sri-tick { color: #1E7A45; font-weight: 700; }
+.sri-cite a, .sri-contact a { display: inline-flex; align-items: center; min-height: 44px; }
+.sri-contact a { font-weight: 600; color: var(--accent-text); }
+.sri-typing { align-self: flex-start; display: flex; gap: 5px; padding: 13px 14px; border: 1px solid var(--line); border-radius: 13px; background: var(--paper); }
+.sri-typing span[aria-hidden] { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+
+.sri-chips { display: flex; flex-wrap: wrap; gap: 7px; padding: 0 16px 12px; }
+.sri-chip {
+  min-height: 44px;
+  padding: 6px 13px;
+  border: 1.5px solid var(--ink);
+  border-radius: 100px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+}
+.sri-chip:hover { background: var(--ink); color: var(--paper); }
+.sri-input { display: flex; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--line); background: var(--paper); }
+.sri-input input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--ink);
+  border-radius: 9px;
+  background: var(--card);
+  font-size: 16px;
+}
+.sri-send { display: flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 9px; background: var(--accent); color: #FFFFFF; cursor: pointer; }
+.sri-send svg { width: 20px; height: 20px; fill: currentColor; }
+.sri-send[aria-disabled="true"] { cursor: progress; }
+.sri-foot, .sri-stored { padding: 0 14px; background: var(--paper); font-family: var(--font-mono); font-size: 11px; line-height: 1.45; text-align: center; color: var(--muted); }
+.sri-stored { padding-top: 2px; padding-bottom: 11px; }
+
+/* Phones: the panel is full width at the bottom, at most 85vh. */
+@media (max-width: 599px) {
+  .sri-panel { right: 0; bottom: 0; left: 0; width: 100%; max-width: none; max-height: 85vh; border-width: 1.5px 0 0; border-radius: 16px 16px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--paper); }
+}
+@media print { .sri-dock, .sri-panel { display: none; } }
+
 /* ---------- Motion ---------- */
 
 /* D3 (DYNAMIC.md), screen only and only with motion allowed. Every class here is set by site.js,
@@ -967,6 +1145,24 @@ main { position: relative; } /* the step popover's containing block */
      with a paper ring so it reads where it crosses a line. Shown only here, so under reduced
      motion or in print it never appears even if left in the SVG. */
   .diagram .dg-dot { display: inline; fill: var(--accent); stroke: var(--paper); stroke-width: 2px; vector-effect: non-scaling-stroke; pointer-events: none; }
+
+  /* Sri (A3): the dock's ring and the nudge's bob play 3 cycles of 1.6 s (4.8 s, under WCAG 2.2.2's
+     5 s) and stop; then the nudge fades out (300 ms) at every width, leaving the button. The panel
+     scales up from its corner once per opening (assistant.js sets .sri-opening only when motion is
+     allowed); messages pop in; the typing dots blink 4 times. */
+  .sri-ring { animation: sri-ring 1.6s ease-out 3; }
+  .sri-nudge { display: inline-block; animation: sri-bob 1.6s ease-in-out 3, sri-rest 300ms ease 4.8s forwards; }
+  @keyframes sri-ring { from { transform: scale(1); opacity: 0.6; } to { transform: scale(1.5); opacity: 0; } }
+  @keyframes sri-bob { 0%, 100% { transform: none; } 50% { transform: translateY(-4px); } }
+  @keyframes sri-rest { to { opacity: 0; visibility: hidden; } }
+  .sri-panel.sri-opening { animation: sri-open 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+  @keyframes sri-open { from { transform: scale(0.85) translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .sri-msg { animation: sri-pop 300ms ease; }
+  @keyframes sri-pop { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .sri-typing span[aria-hidden] { animation: sri-blink 1.2s 4; }
+  .sri-typing span[aria-hidden]:nth-child(3) { animation-delay: 0.2s; }
+  .sri-typing span[aria-hidden]:nth-child(4) { animation-delay: 0.4s; }
+  @keyframes sri-blink { 0%, 60%, 100% { opacity: 0.3; } 30% { opacity: 1; } }
 }
 @media print { .loop-bar { display: none; } }
 

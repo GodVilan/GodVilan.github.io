@@ -3,6 +3,10 @@
 // api/ask.mjs wires it to Vercel; tests/assistant.test.mjs drives it with a fake fetch.
 // The folder starts with "_", so Vercel does not turn this file into a function of its own.
 //
+// Status: GET /api/ask answers {"open": true|false} from ASSISTANT_ENABLED alone (exactly "true"),
+// with no Redis call, no model call and no input read; cacheable for 60 s (STATUS_CACHE). The page's
+// ask.js reads it to decide whether to show the assistant at all.
+//
 // Order, per request (every step fails closed):
 //   0. POST only; same-origin only (an Origin or Sec-Fetch-Site from another site is refused; no
 //      CORS headers are ever sent). Unless ASSISTANT_ENABLED is exactly "true": the closed message,
@@ -39,6 +43,7 @@ import { leaks, WORKAUTH, CONTACT } from '../../scripts/assistant-index.mjs';
 
 export const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
 export const FRAMING_TOKENS = 64; // message framing on top of the prompt bytes
+export const STATUS_CACHE = 'public, max-age=60, s-maxage=60';
 export const STORED = 'Counters and cost only: per-IP request counts under a keyed hash of the IP, which expire within two days, and the UTC day\'s spend in USD. No question, answer or retrieved text is stored or logged.';
 
 export const MESSAGES = {
@@ -226,8 +231,10 @@ export function createAssistant({ config, index, indexSha, env, fetch, now = () 
   const refuse = (status, kind, text, costNano = 0, headers) => json(status, { kind, refusal: text, contact: CONTACT, citations: [], cost: { usd: usd(costNano) }, stored: STORED }, headers);
 
   async function handle(request) {
+    // Status: open or not, from the env var only. Nothing else is read or called.
+    if (request.method === 'GET') return json(200, { open: env.ASSISTANT_ENABLED === 'true' }, { 'cache-control': STATUS_CACHE });
     // 0. method, closed by default, same origin
-    if (request.method !== 'POST') return refuse(405, 'invalid', MESSAGES.method, 0, { allow: 'POST' });
+    if (request.method !== 'POST') return refuse(405, 'invalid', MESSAGES.method, 0, { allow: 'GET, POST' });
     if (env.ASSISTANT_ENABLED !== 'true') return refuse(200, 'closed', MESSAGES.closed);
     const origin = request.headers.get('origin');
     const site = request.headers.get('sec-fetch-site');
