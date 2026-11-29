@@ -103,13 +103,37 @@ first paint, motion with no purpose).
 > 1. **The loop:** in each case-study diagram (not DARE-Rec), a small accent dot travels the
 >    default trace (the answered or successful run) along its edges, slowly (about 6 s per loop),
 >    with a 2 s pause at the end.
-> 2. **Controls and stopping:** a visible Pause/Play button beside the diagram (WCAG 2.2.2). The
->    loop runs only while the diagram is on screen and the tab is visible. It stops while a
->    trace is selected or a popover is open. It's off under reduced motion, and Pause is
->    remembered for the session (with storage access wrapped in try/catch).
+> 2. **Controls and stopping:** a visible Pause/Play button before the diagram in reading order
+>    (WCAG 2.2.2), at least 44px, usable by keyboard. The loop runs only while the diagram is on
+>    screen and the tab is visible. It stops while a trace is selected or a popover is open, and
+>    resumes after Clear unless the user paused it. Under reduced motion there is no dot and no
+>    control. Pause holds for the page view (Srikanth's D4 brief, 2026-11-28; no storage).
 > 3. **No hero animation.** It would compete with the headline, delay the first paint and hurt
 >    readability. If Srikanth wants one later, it gets its own proposal.
 > 4. Lighthouse, axe and CLS budgets hold. Rebuild and check, then stop.
+
+**As built (2026-11-28):**
+- **Which run:** each `content/traces/<slug>.json` names its default run in `"loop"`; the build
+  and check fail if it is missing, names no trace, or appears where there are no traces.
+  Scholium sp-001 (Answered), Evidence Review case_004 (the only trace), MedsGuard S01 (taken
+  dose: token, then confirm), Deletion Audit case_07 (audited end to end). DARE-Rec: none.
+- **The dot:** an SVG `<circle class="dg-dot" aria-hidden="true">` in the visible layout, under
+  the nodes, 5px on screen, accent with a paper ring. 6 s along the run's edges at constant speed,
+  then 2 s at rest on the last node. It moves to the other layout on the 1200px switch.
+- **Not a CSS animation** (an exception to rule 5): no CSS keyframe can follow a run's edges in
+  both layouts, so site.js writes the circle's `cx`/`cy` attributes each frame
+  (requestAnimationFrame). These are SVG geometry, not style, so the CSP is untouched. The dot is
+  shown only inside `@media screen and (prefers-reduced-motion: no-preference)` in site.css.
+- **Control:** a `div.loop-bar` between the trace buttons and the figure: a `<button>` whose text
+  changes, "Pause motion" / "Play motion" (no aria-pressed: the label carries the state), and a
+  note naming the run ("The moving dot follows recorded run sp-001, Answered."). Hidden under
+  reduced motion, and not printed.
+- **When it shows:** motion allowed, no trace selected, no popover open, no entrance or trace
+  draw playing. It **runs** when also unpaused, on screen (IntersectionObserver) and the tab is
+  visible. A trace or popover removes the dot; after Clear or close it starts again from the
+  first node.
+- **`npm run a11y` step 5** covers each of these at 1440 and 375, and every page now fails on any
+  console error or uncaught exception.
 
 ---
 

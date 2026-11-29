@@ -1,5 +1,6 @@
 {
   "_source": "langgraph-research-agent at 38e7d34dd01b715cbc6c5159b065280d4d27aeca (origin/main), read 2026-11-27. Node paths, routing and guardrail stage per item come from docs/traces/pinned_node_paths.json (make node-paths, scripts/export_node_paths.py): recovered from the pinned run's LangGraph checkpoints, every hop checked against the compiled graph; it records the sha256 of the gitignored checkpoint file it read and of evals/runs/v3_de699d68_pinned.json. export_nodes maps the export's graph-node names to diagram nodes; each mapped node's fn names that graph node, and each trace's steps (io terminals left out, Input checks + Scope classifier folded into validate_input) must equal its export_path. guardrail_stage is projected from the recorded input-guardrail event by src/guardrails/decision.py. Answers and outcomes: evals/runs/v3_de699d68_pinned.json; judge labels: evals/runs/scores_luna-low_de699d68_all_pinned.json.",
+  "loop": "sp-001",
   "traces": [
     {
       "id": "sp-001",

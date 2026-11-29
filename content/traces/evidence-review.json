@@ -1,5 +1,6 @@
 {
   "_source": "HackerRank-Orchestrate-June-2026, origin/main 5b9357f, read 2026-11-27. The injection test (code/evaluation/injection_test.py run_case) runs each twin through ReconciliationEngine.reconcile, which normalizes and perceives every image, reconciles, and passes the result through verifier.verify: the whole photo path below. Per-case results are in code/evaluation/injection_report.md. Not traced: a claim the verifier repaired. evaluation/main.py computes repairs per row in memory and saves only the totals (metrics.json verifier_repairs_by_field); the per-row files (output.csv, sample_diffs.csv) are gitignored and record predicted vs expected, not before vs after the verifier. Left out by Srikanth's decision, 2026-11-27.",
+  "loop": "case_004-injection",
   "traces": [
     {
       "id": "case_004-injection",

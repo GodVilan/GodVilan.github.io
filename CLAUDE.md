@@ -108,6 +108,50 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 
 ## 6. Status — update at the end of every phase
 
+**Phase D4 (looping dot with Pause/Play, DYNAMIC.md): built 2026-11-28 on branch `dynamic`,
+awaiting Srikanth's commit.** Clean `rm -rf dist .build && npm run build && npm run check`: 0 errors,
+0 warnings. `site.js` **7,677 B gzipped** (budget 10,240; was 6,277).
+- **Which run:** `"loop"` in each `content/traces/<slug>.json` names the default run (Scholium
+  sp-001 Answered, Evidence Review case_004, MedsGuard S01 taken dose, Deletion Audit case_07;
+  DARE-Rec none). traces.mjs fails build and check when it is missing, names no trace, or is set
+  with no traces (all three negative-tested on a scratch copy). It is carried in the data block.
+- **Dot:** `circle.dg-dot` (aria-hidden) in the visible layout, under the nodes, 5px on screen,
+  accent with a paper ring. 6 s along the run's edges, 2 s rest on the last node; it follows the
+  1200px layout switch. site.js writes its `cx`/`cy` attributes each animation frame: geometry,
+  not style, so no CSP issue. This is the one exception to "animations live in site.css" (no CSS
+  keyframe can follow the edges in both layouts). site.css shows the dot only under
+  `screen and (prefers-reduced-motion: no-preference)`.
+- **Control:** `div.loop-bar` between the trace buttons and the figure (before the diagram in
+  reading order): a `<button>` whose text changes, "Pause motion" / "Play motion", and a note
+  naming the run. Hidden under reduced motion; not printed. Pause holds for the page view (the
+  brief; DYNAMIC.md said session storage and is updated).
+- **Stops:** off screen (IntersectionObserver), tab hidden (visibilitychange), while paused.
+  **Gone:** under reduced motion, while a trace is selected, a popover is open, or an entrance or
+  trace draw plays. It starts again from the first node after Clear or close, unless paused.
+- **`npm run a11y` step 5 (new, standing):** on every page whose data names a loop, at 1440 and
+  375. The button is a `<button>` before the diagram, at least 44px, and works by real Enter and
+  Space presses. The dot moves on screen, is still when paused (and still after a trace + Clear),
+  is gone with a trace or popover and moves again after, is still off screen and with the tab
+  reported hidden. Under reduced motion, switched on while it runs and at load: no dot and the
+  control is hidden. The CSP is counted over the whole step. **Every page now fails on any console
+  error, uncaught exception or error log line** (the 404 document's own status line excepted).
+  JS off: no loop control and no dot. **Negative-tested on scratch copies, each FAIL:** no
+  reduced-motion gate (32), Pause ignored (16), a console.error (40), a style attribute on the dot
+  (48, CSP).
+- **a11y results:** first full run (before the JS-off line was added): PASS. axe 0 on all 7 pages
+  at 1440 and 375; loop 21 checks per page, 4 pages x 2 widths; CSP 0; console errors 0 on every
+  page. Final run on the clean build (with the JS-off loop line): **PASS**, the same numbers; JS off:
+  all nodes ignored, 0 role/tabindex, no loop control or dot.
+- **Recorded over CDP on the served build (scratch script, not in the repo), Scholium at 1440:**
+  rest 2.04 s per loop, the dot never in the hidden layout, on the switch to 1100 it moves to the
+  top-down SVG and keeps moving, CLS 0, console empty.
+- **Lighthouse 12.8.2 mobile, two runs:** home 99 / 99 (LCP 2.0 s, TBT 0, CLS 0); /work/scholium
+  97 / 97 (LCP 2.6 s, TBT 0, CLS 0). A11y, BP, SEO 100.
+- **Not verified:** the 375 timing recording (the host suspended the session repeatedly, so the
+  headless runs stalled; the 375 behaviour is covered by a11y step 5); a real tab switch (a11y
+  fakes `document.hidden`); Safari, Firefox, a real phone, a screen reader. In the in-app browser
+  pane the dot barely moves because the pane throttles requestAnimationFrame while in the background.
+
 **Phase D3 (one-time entrance and trace draw, DYNAMIC.md): complete 2026-11-28 on branch
 `dynamic`, awaiting Srikanth's commit.** Clean `rm -rf dist .build && npm run build && npm run
 check`: 0 errors, 0 warnings. `site.js` **6,277 B gzipped** after the CSP follow-up (budget 10,240).
@@ -718,7 +762,7 @@ The footer links `/llms.txt` since Phase 6; it has no work-authorization line (d
 | D1 Traces and step details | complete 2026-11-27, check passes, awaiting commit; Evidence Review verifier-repair trace left out (Srikanth's decision) |
 | D2 Trace buttons, step popovers | complete 2026-11-27 on `dynamic` with follow-ups, check and a11y pass (axe 0 at 1440 and 375), awaiting commit; trace draw moved to D3; file · fn links in DYNAMIC.md Backlog |
 | D3 One-time entrance, trace draw | complete 2026-11-28 on `dynamic`, check, a11y (incl. CSP step) and CDP motion checks pass, Lighthouse 99/96, awaiting commit |
-| D4 Looping motion | not started |
+| D4 Looping motion | built 2026-11-28 on `dynamic`: dot along the default run, Pause/Play, a11y step 5, Lighthouse 99/97, awaiting commit |
 
 **Decided 2026-11-26:** work authorization is NOT shown anywhere on the site (`me.workauth` must stay unused). Location is shown as **"United States" only**: never a city or state anywhere (pages, meta, JSON-LD, llms.txt, OG image). This rule is about where Srikanth lives. An institution's own location (University of Central Missouri, Warrensburg, MO, on the résumé) is fine; do not flag or remove it. All four Orchestrate entries were solo. **Open inputs from Srikanth:** MedsGuard red-team counts (only once a real suite exists); updated résumé
 PDF (the current one quotes retracted numbers); the screen recording; repo renames (yes/no).
@@ -734,10 +778,10 @@ assets/fonts/<family>/    woff2 + OFL.txt per family
 assets/img/               og-image.png (scripts/og-image.mjs), screenshots
 content/person.json       name, jobTitle, sameAs, alumniOf for JSON-LD
 src/pages/llms.txt        rendered with facts like a page
-assets/js/site.js         the one script (D2+): trace buttons, step popovers, D3 entrances and trace draw (case pages + home)
+assets/js/site.js         the one script (D2+): trace buttons, step popovers, D3 entrances and trace draw, D4 loop dot + Pause/Play (case pages + home)
 scripts/build.mjs         build -> dist/
 scripts/check.mjs         integrity + link checks (fails the build)
-scripts/a11y.mjs          npm run a11y: axe at 1440 + 375, Tab order, CSP violations during trace draws, JS-off semantics (CDP)
+scripts/a11y.mjs          npm run a11y: axe at 1440 + 375, Tab order, CSP violations during trace draws, D4 loop states, console errors, JS-off semantics (CDP)
 scripts/serve.mjs         zero-dep local server for dist/
 scripts/og-image.mjs      npm run og: headless Chrome -> assets/img/og-image.png
 scripts/images.mjs        npm run images: sips -> 800/1200/1600w JPEGs of the screenshots

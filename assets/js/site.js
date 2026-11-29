@@ -1,4 +1,4 @@
-// site.js — progressive enhancement (DYNAMIC.md D2, D3). Zero dependencies, loaded deferred from
+// site.js — progressive enhancement (DYNAMIC.md D2, D3, D4). Zero dependencies, loaded deferred from
 // 'self'. Without it every page is complete: the diagrams are static and each recorded run is
 // listed as text under "Recorded runs". This file only adds controls and one-time motion:
 //   - above each diagram with traces, one <button aria-pressed> per trace plus Clear; selecting a
@@ -8,6 +8,11 @@
 //     and, when the selected trace passes it, what happened there in that run);
 //   - D3 entrances, once per page load: the Four Takes clapper bars snap shut, and each diagram's
 //     lines draw (labels and nodes never hide). Skipped under prefers-reduced-motion.
+//   - D4 loop: with motion allowed, an accent dot travels each diagram's default trace (the data
+//     block's `loop`), 6 s along its edges and a 2 s rest, behind a Pause/Play button placed
+//     before the diagram. It runs only while the diagram is on screen and the tab is visible, and
+//     is gone while a trace is selected, a popover is open or a draw plays. Pause holds for the
+//     page view. Under reduced motion there is no dot and no button.
 // Content first: nothing is hidden in CSS. A start state (lines undrawn, clapper open) is set by JS
 // only with motion allowed and only while its element is off screen, and it plays as soon as any
 // of it is on screen. Choosing a trace, Clear, opening a popover or a layout switch cancels a draw
@@ -103,7 +108,9 @@
     if (r) { clearTimeout(r.timer); if (r.stopEntry) r.stopEntry(); }
     draws[slug] = null;
     for (const svg of svgs[slug]) for (const p of svg.querySelectorAll('.dg-armed, .dg-drawing')) undraw(p);
+    if (afterDraw) afterDraw(slug);
   }
+  let afterDraw = null; // the D4 loop, once set up below
   const stopAll = () => { for (const slug of Object.keys(svgs)) stopDraw(slug); };
   watch(still, stopAll);
   // The h/v layout switch (site.css: 1200px): a draw in the layout that just hid is dropped.
@@ -190,6 +197,7 @@
       : 'No run shown.';
     if (opener && opener.slug === slug) fill();
     if (t && moving()) drawTrace(slug, edges);
+    syncLoops();
   }
 
   // The trace's edges in the order it first takes them, TRACE_MS each, in the visible layout.
@@ -302,6 +310,7 @@
     stopDraw(slug);
     if (opener && opener.g !== g) close();
     opener = { g, slug, id: g.getAttribute('data-node') };
+    syncLoops();
     pinned = pin;
     fill();
     pop.hidden = false;
@@ -320,6 +329,7 @@
     pop.hidden = true;
     g.setAttribute('aria-expanded', 'false');
     g.removeAttribute('aria-describedby');
+    syncLoops();
     if (refocus && document.activeElement !== g) {
       refocusing = true;
       g.focus();
@@ -382,4 +392,87 @@
     if (muted && (e.clientX !== muted.x || e.clientY !== muted.y)) muted = null;
   });
   window.addEventListener('resize', place);
+
+  // ---- D4: the looping dot. Its position is written per frame as the SVG circle's cx/cy
+  // attributes (geometry, not style: no CSP concern); a CSS animation can't follow a run's edges
+  // in both layouts. The dot sits under the nodes, so it passes behind them between edges.
+  const LOOP_MS = 6000;
+  const REST_MS = 2000;
+  let paused = false; // for this page view only
+  const loops = [];
+  function geom(L, svg) {
+    L.svg = svg;
+    L.segs = [];
+    L.total = 0;
+    for (let k = 1; k < L.trace.steps.length; k++) {
+      const p = svg.querySelector(`.dg-edge[data-edge="${CSS.escape(L.trace.steps[k - 1].node + '>' + L.trace.steps[k].node)}"]`);
+      if (!p) continue;
+      const len = p.getTotalLength();
+      L.segs.push({ p, len, at: L.total });
+      L.total += len;
+    }
+    const vb = svg.viewBox.baseVal;
+    const scale = vb && vb.width ? svg.getBoundingClientRect().width / vb.width : 1;
+    L.dot.setAttribute('r', (5 / scale).toFixed(2)); // 5 px on screen
+    const nodes = svg.querySelector('.dg-nodes');
+    nodes.parentNode.insertBefore(L.dot, nodes);
+  }
+  function put(L) {
+    const d = Math.min(L.t / LOOP_MS, 1) * L.total;
+    let s = L.segs[0];
+    for (const x of L.segs) if (d >= x.at) s = x;
+    const pt = s.p.getPointAtLength(Math.min(d - s.at, s.len));
+    L.dot.setAttribute('cx', pt.x.toFixed(1));
+    L.dot.setAttribute('cy', pt.y.toFixed(1));
+  }
+  function halt(L) { cancelAnimationFrame(L.raf); L.raf = 0; L.last = 0; }
+  function frame(L, now) {
+    L.t = (L.t + Math.min(now - (L.last || now), 100)) % (LOOP_MS + REST_MS);
+    L.last = now;
+    put(L);
+    L.raf = requestAnimationFrame((n) => frame(L, n));
+  }
+  // One rule for every state change: show the dot only with motion allowed and nothing else on
+  // the diagram; run it only while also unpaused, on screen and in a visible tab.
+  function sync(L) {
+    const ok = moving();
+    L.bar.hidden = !ok;
+    const svg = ok && !selected[L.slug] && !opener && !draws[L.slug] && shown(L.slug);
+    if (!svg) { halt(L); L.dot.remove(); L.t = 0; return; }
+    if (L.svg !== svg || !L.dot.isConnected) geom(L, svg);
+    if (!L.segs.length) return;
+    put(L);
+    if (paused || !L.near || document.hidden) halt(L);
+    else if (!L.raf) L.raf = requestAnimationFrame((n) => frame(L, n));
+  }
+  function syncLoops() { for (const L of loops) sync(L); }
+
+  for (const slug of live) {
+    const d = diagrams[slug];
+    const trace = d.loop && d.traces && d.traces.find((x) => x.id === d.loop);
+    if (!trace || !IO) continue;
+    const figure = svgs[slug][0].closest('figure') || svgs[slug][0];
+    const bar = make('div', 'loop-bar');
+    const btn = make('button', 'loop-btn', 'Pause motion');
+    btn.type = 'button';
+    btn.addEventListener('click', () => {
+      paused = !paused;
+      for (const L of loops) L.btn.textContent = paused ? 'Play motion' : 'Pause motion';
+      syncLoops();
+    });
+    bar.append(btn, make('p', 'loop-note', `The moving dot follows ${SOURCE[trace.kind].toLowerCase()} ${trace.source.item}, ${trace.label}.`));
+    figure.parentNode.insertBefore(bar, figure);
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    dot.setAttribute('class', 'dg-dot');
+    dot.setAttribute('aria-hidden', 'true');
+    const L = { slug, trace, bar, btn, dot, svg: null, segs: [], total: 0, t: 0, raf: 0, last: 0, near: false };
+    loops.push(L);
+    new IO((es) => { L.near = es.some((e) => e.isIntersecting); sync(L); }).observe(figure);
+    sync(L);
+  }
+  if (loops.length) {
+    afterDraw = syncLoops;
+    watch(still, syncLoops);
+    document.addEventListener('visibilitychange', syncLoops);
+  }
 })();

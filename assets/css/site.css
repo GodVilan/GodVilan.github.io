@@ -883,7 +883,7 @@ pre code { font-size: inherit; }
    A selected trace highlights its whole path at once; the edge-by-edge draw (D3) is under Motion. */
 .trace-bar { margin: 4px 0 20px; }
 .trace-btns { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 8px; }
-.trace-btn {
+.trace-btn, .loop-btn {
   min-height: 44px;
   padding: 8px 14px;
   border: var(--rule);
@@ -893,11 +893,18 @@ pre code { font-size: inherit; }
   text-align: left;
   cursor: pointer;
 }
-.trace-btn:hover { background: var(--paper); }
+.trace-btn:hover, .loop-btn:hover { background: var(--paper); }
 .trace-btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); --focus-gap: var(--paper); }
 .trace-clear { background: transparent; }
 .trace-status { margin-top: 10px; max-width: 780px; font-size: 15px; color: var(--ink-2); }
 .trace-status:empty { display: none; }
+/* D4: the Pause/Play row, before the diagram. site.js hides it (and adds no dot) under reduced
+   motion; it never prints. */
+.loop-bar { margin: -8px 0 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.loop-bar[hidden] { display: none; }
+.loop-btn { flex: none; }
+.loop-note { font-size: 15px; color: var(--muted); }
+.dg-dot { display: none; }
 
 /* Nodes as buttons. The ring replaces the outline (an SVG <g> outline is its whole hit area). */
 .diagram.is-live .dg-node { cursor: pointer; }
@@ -955,7 +962,13 @@ main { position: relative; } /* the step popover's containing block */
   .diagram .dg-armed { stroke-dasharray: var(--dash); stroke-dashoffset: var(--len); }
   .diagram .dg-drawing { stroke-dasharray: var(--dash); animation: dg-draw var(--t) linear var(--d) both; }
   @keyframes dg-draw { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
+
+  /* D4: the looping dot (site.js moves it; it is not a CSS animation). Accent on paper, 4.59:1,
+     with a paper ring so it reads where it crosses a line. Shown only here, so under reduced
+     motion or in print it never appears even if left in the SVG. */
+  .diagram .dg-dot { display: inline; fill: var(--accent); stroke: var(--paper); stroke-width: 2px; vector-effect: non-scaling-stroke; pointer-events: none; }
 }
+@media print { .loop-bar { display: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

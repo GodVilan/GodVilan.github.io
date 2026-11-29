@@ -1,5 +1,6 @@
 {
   "_source": "medsguard-agent, origin/main c93885a, read 2026-11-27. Golden fixtures: .agents/skills/medication_tracker/golden_dataset.json. test_harness.py run_scenario posts each turn to the running app and asserts the expected status and the exact trajectory (step names and statuses) that app.py log_medication returns. The repo stores no harness run result, so these are fixtures, not recorded runs. Mapping of trajectory steps to diagram nodes, from app.py: Ingestion = Statement; Skill Trigger = Parse plus Check and slot (process_log LogProcessPipeline); Policy Screen = Policy screen; on a taken dose the same request then signs the token and returns confirmation_required (Sign token); the second request carrying confirmation_token = Person confirms; Token Verification plus the second Policy Screen = Verify token; MCP Execution = SQLite write; Card Map = Response.",
+  "loop": "S01",
   "traces": [
     {
       "id": "S01",
