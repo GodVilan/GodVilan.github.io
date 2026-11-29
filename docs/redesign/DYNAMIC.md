@@ -135,6 +135,18 @@ first paint, motion with no purpose).
 - **`npm run a11y` step 5** covers each of these at 1440 and 375, and every page now fails on any
   console error or uncaught exception.
 
+**Follow-up (Srikanth, 2026-11-28): MedsGuard left to right at >= 1200px.** MedsGuard was the
+one top-down-only diagram (`"horizontal": false`): Policy screen's lines could not be separated
+left to right. It now has `"breaks": [3, 6]`, three rows (Statement, Parse, Check and slot /
+Referee, Question, Policy screen / Sign token ... Response). Policy screen sends "taken" as the
+carriage return to Sign token (bottom-left third, as every wrap), and its two drops into the last
+row leave from their own **channel ports** (new in diagram.mjs): the nearer target (SQLite write,
+skipped / missed) at the node's centre on the lower track, the farther one (Response, refused)
+28px right on the upper track, so neither crosses the other. No allowCrossings entry; the spacing
+and crossing checks are unchanged. Every other diagram's SVG is byte-identical, and so is
+MedsGuard's top-down SVG. The traces, their draw and the D4 dot use whichever layout is shown
+(`npm run a11y` runs them at 1440 on the new layout).
+
 ---
 
 ## Backlog
