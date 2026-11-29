@@ -10,11 +10,30 @@
     "per_ip_per_day": 30
   },
   "store": {
-    "key_prefix": "site:assistant:"
+    "key_prefix": "site:assistant:",
+    "ttl_seconds": {
+      "minute": 120,
+      "day": 172800
+    }
   },
   "model": {
-    "id": null,
-    "note": "pinned in A2"
+    "id": "claude-haiku-5-5",
+    "note": "Pinned in A2 (2026-11-28): Claude Haiku 5.5, the small Claude model. Never defaulted in code: api/_lib/assistant.mjs refuses to call the model without this id.",
+    "api_version": "2026-10-21",
+    "max_tokens": 400,
+    "max_input_tokens": 10000,
+    "timeout_ms": 25000,
+    "price_usd_per_mtok": {
+      "input": 0.1,
+      "output": 0.5
+    },
+    "price_source": {
+      "url": "https://platform.claude.com/docs/en/about-claude/pricing",
+      "row": "Claude Haiku 5.5 (for prompts up to 100,000 tokens): base input $0.10 / MTok, output $0.50 / MTok",
+      "read": "2026-11-28"
+    },
+    "worst_case_usd": 0.0012,
+    "worst_case_note": "Reserved per request before the model call: max_input_tokens x input price + max_tokens x output price = 10,000 x $0.10/1M + 400 x $0.50/1M = $0.0010 + $0.0002 = $0.0012. $0.15 / $0.0012 = 125 worst-case requests per UTC day. The input bound holds because the prompt is cut to fit max_input_tokens counted as UTF-8 bytes plus 64 for message framing (this assumes a token covers at least one byte; not verified against the API: compare usage.input_tokens on the preview); check.mjs fails if the system prompt, the three largest excerpts and the longest question would not fit. The bound is far under the 100,000-token tier."
   },
   "eval_set": {
     "file": "content/assistant-evals.json",
@@ -26,6 +45,11 @@
     "k1": 1.2,
     "b": 0.75,
     "heading_weight": 2,
-    "note": "scripts/bm25.mjs; why there are no embeddings is in its header comment."
+    "note": "scripts/bm25.mjs; why there are no embeddings is in its header comment.",
+    "top_k": 3
+  },
+  "input": {
+    "max_chars": 300,
+    "max_body_bytes": 4096
   }
 }

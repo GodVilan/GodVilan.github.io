@@ -11,6 +11,8 @@
     "og": "node scripts/og-image.mjs",
     "images": "node scripts/images.mjs",
     "a11y": "node scripts/a11y.mjs",
-    "retrieve": "node scripts/retrieve.mjs"
+    "retrieve": "node scripts/retrieve.mjs",
+    "test": "node --test tests/",
+    "mutants": "node scripts/mutants.mjs"
   }
 }

@@ -87,6 +87,35 @@ every refusal points to `/#contact` only.
 > The response JSON is `{answer | refusal, citations[], cost}`. No streaming in v2. CORS is
 > same-origin only. Unit tests for every check, including a ledger that fails to write. Stop.
 
+**As built (2026-11-28):** `api/ask.mjs` (Vercel wiring) and `api/_lib/assistant.mjs` (the logic),
+with no dependency: plain `fetch` to the Messages API and the Upstash REST API, so nothing was asked
+about the SDK. The order follows Srikanth's A2 brief, which differs from the list above: settle
+comes right after the model call (step 6), before the number check (7) and the citation check (8).
+- **Closed by default:** unless `ASSISTANT_ENABLED` is exactly `true`, the closed message, with no
+  Redis write and no model call.
+- **Model:** `claude-haiku-5-5`, pinned in `content/assistant.json` (null fails the request; no
+  default in code), `anthropic-version: 2026-10-21`, `max_tokens` 400, thinking off, no sampling
+  parameters. Prices from Anthropic's pricing page, read 2026-11-28 (facts `asst.price.in` $0.10 and
+  `asst.price.out` $0.50 per million tokens, prompts up to 100,000 tokens).
+- **Worst case per request:** 10,000 input tokens × $0.10/1M + 400 output tokens × $0.50/1M =
+  $0.0010 + $0.0002 = **$0.0012** (`asst.reserve`); $0.15 / $0.0012 = 125 worst-case requests per
+  UTC day. The input bound is enforced: the prompt is cut to fit 10,000 counted as UTF-8 bytes plus
+  64 (assumes a token is at least one byte), and check.mjs fails if the largest possible prompt
+  (8,139 bytes today) would not fit.
+- **IP:** the first `x-forwarded-for` hop. Vercel overwrites that header and does not forward
+  client-supplied IPs, to prevent spoofing (its request-headers page), so on Vercel it is the
+  client's address. Keys hold an HMAC of the IP, never the IP.
+- **Ceiling:** INCRBY of the worst case on `site:assistant:spend:<UTC day>`; over the ceiling, DECRBY
+  back and refuse. Racing requests can refuse early but never overspend. Any Redis error,
+  non-200, non-JSON, `error` reply or wrong type fails closed. Settlement DECRBYs the unused part;
+  if it fails, the full reservation stays (over-counts).
+- **Response:** `{kind, answer | refusal, citations[], cost: {usd}, stored}`; refusals carry
+  `contact: "/#contact"` and `citations: []`. CORS: none sent; a cross-site Origin or Sec-Fetch-Site
+  gets 403. Header `x-assistant-index-sha256` on every response (closed included) is the bundled
+  index's sha256, or `missing`.
+- **Tests:** `npm test` (24, fake fetch for both services). `npm run mutants`: 16 mutants of the
+  ceiling, number, closed, limit, citation and escaping lines, all killed.
+
 ## A3 — UI
 
 > Phase A3. In site.js (progressive enhancement), an "Ask about my work" link in the header opens

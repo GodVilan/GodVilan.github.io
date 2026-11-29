@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib';
 import { validateTraces, nodeDetailErrors, diagramData } from './traces.mjs';
 import { buildIndex, evalErrors, leaks, INDEX_FILE, EVALS_FILE, CONTACT } from './assistant-index.mjs';
 import { createHash } from 'node:crypto';
+import { worstCaseNano, worstPromptBytes } from '../api/_lib/assistant.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -436,7 +437,7 @@ const assistantSummary = [];
   if (stored) {
     const bytes = readFileSync(ixPath);
     for (const f of files.filter((x) => x.endsWith('.json'))) if (readFileSync(join(DIST, f)).equals(bytes)) err(f, `is a copy of ${INDEX_FILE} (it would be public)`);
-    assistantSummary.push(`${stored.chunks.length} chunks, ${stored.facts.length} facts (${INDEX_FILE}, not served)`);
+    assistantSummary.push(`${stored.chunks.length} chunks, ${stored.facts.length} facts (${INDEX_FILE}, not served, sha256 ${createHash('sha256').update(bytes).digest('hex')})`);
   }
 
   // content/assistant.json: the expected settings, nothing secret, and the ceiling equal to its fact.
@@ -454,12 +455,50 @@ const assistantSummary = [];
     if (typeof d !== 'number' || !(d > 0) || cfg.ceiling?.currency !== 'USD') err(cfgRel, 'ceiling needs daily_usd (a positive number) and currency "USD"');
     for (const k of ['per_ip_per_minute', 'per_ip_per_day']) if (!Number.isInteger(cfg.rate_limit?.[k]) || cfg.rate_limit[k] < 1) err(cfgRel, `rate_limit.${k} must be a positive integer`);
     if (typeof cfg.store?.key_prefix !== 'string' || !cfg.store.key_prefix.endsWith(':')) err(cfgRel, 'store.key_prefix must be a string ending in ":"');
-    if (!cfg.model || !('id' in cfg.model) || (cfg.model.id !== null && typeof cfg.model.id !== 'string')) err(cfgRel, 'model.id must be present: null until A2 pins it, then a model id string');
+    // A2: the pinned model, its prices (equal to their facts) and the worst-case reservation.
+    const m = cfg.model ?? {};
+    const idm = /^claude-([a-z]+)-(\d+)(?:-(\d+))?$/.exec(m.id ?? '');
+    if (!idm) err(cfgRel, 'model.id must be a pinned Claude model id such as claude-haiku-5-5 (the code never defaults one)');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(m.api_version ?? '')) err(cfgRel, 'model.api_version must be an anthropic-version date');
+    for (const k of ['max_tokens', 'max_input_tokens', 'timeout_ms']) if (!Number.isInteger(m[k]) || m[k] < 1) err(cfgRel, `model.${k} must be a positive integer`);
+    // Haiku 5.5 is priced by prompt length: the bound must stay in the tier the prices are for.
+    if (Number.isInteger(m.max_input_tokens) && m.max_input_tokens > 100000) err(cfgRel, 'model.max_input_tokens is over 100,000, the prompt size the recorded prices are for');
+    const pr = m.price_usd_per_mtok ?? {};
+    for (const k of ['input', 'output']) if (typeof pr[k] !== 'number' || !(pr[k] > 0) || Math.abs(pr[k] * 1000 - Math.round(pr[k] * 1000)) > 1e-9) err(cfgRel, `model.price_usd_per_mtok.${k} must be a positive price in whole nano-USD per token`);
+    const PRICING = 'https://platform.claude.com/docs/en/about-claude/pricing';
+    if (m.price_source?.url !== PRICING || !/^\d{4}-\d{2}-\d{2}$/.test(m.price_source?.read ?? '')) err(cfgRel, "model.price_source needs Anthropic's pricing page url and the date it was read");
+    const money = (x, dp) => `$${x.toFixed(dp)}`;
+    const factIs = (id, want, why) => {
+      if (!facts[id]) err('content/facts.json', `needs fact ${id} (${why})`);
+      else if (facts[id].value !== want) err('content/facts.json', `${id} is "${facts[id].value}" but ${cfgRel} says ${want}`);
+      else if (facts[id].status !== 'verified' || !facts[id].source) err('content/facts.json', `${id} must be verified and sourced`);
+    };
+    if (idm) factIs('asst.model', `Claude ${idm[1][0].toUpperCase()}${idm[1].slice(1)} ${idm[2]}${idm[3] ? `.${idm[3]}` : ''}`, 'the pinned model');
+    if (typeof pr.input === 'number') factIs('asst.price.in', money(pr.input, 2), 'USD per million input tokens');
+    if (typeof pr.output === 'number') factIs('asst.price.out', money(pr.output, 2), 'USD per million output tokens');
+    if (facts['asst.price.in'] && !facts['asst.price.in'].source.includes(PRICING)) err('content/facts.json', 'asst.price.in must cite the pricing page');
+    if (Number.isInteger(m.max_input_tokens) && Number.isInteger(m.max_tokens) && typeof pr.input === 'number' && typeof pr.output === 'number') {
+      const wc = worstCaseNano(m) / 1e9;
+      if (m.worst_case_usd !== Number(wc.toFixed(9))) err(cfgRel, `model.worst_case_usd is ${m.worst_case_usd} but max_input_tokens x input price + max_tokens x output price = ${wc}`);
+      factIs('asst.reserve', money(wc, 4), 'the worst-case reservation per request');
+      if (typeof d === 'number' && wc > d) err(cfgRel, 'the worst-case reservation is larger than the daily ceiling');
+      assistantSummary.push(`model ${m.id}, reserve $${wc} per request (${Math.floor(d / wc)} worst-case requests per day)`);
+      // The reservation bound: the largest prompt the index can produce must fit max_input_tokens.
+      if (stored && cfg.retrieval && cfg.input) {
+        try {
+          const worst = worstPromptBytes(stored, cfg);
+          if (worst > m.max_input_tokens) err(cfgRel, `the largest prompt (${worst} bytes: the system prompt, the ${cfg.retrieval.top_k} largest excerpts and a ${cfg.input.max_chars}-character question) is over model.max_input_tokens ${m.max_input_tokens}`);
+          else assistantSummary.push(`largest prompt ${worst} of ${m.max_input_tokens}`);
+        } catch (e) { err(cfgRel, `cannot size the largest prompt: ${e.message}`); }
+      }
+    }
+    if (!Number.isInteger(cfg.input?.max_chars) || !Number.isInteger(cfg.input?.max_body_bytes) || !Number.isInteger(cfg.retrieval?.top_k)) err(cfgRel, 'input.max_chars, input.max_body_bytes and retrieval.top_k must be integers');
     const want = typeof d === 'number' ? `$${d.toFixed(2)}` : null;
     if (!facts['asst.ceiling']) err('content/facts.json', 'needs fact asst.ceiling (the daily ceiling, sourced to content/assistant.json)');
     else if (facts['asst.ceiling'].value !== want) err('content/facts.json', `asst.ceiling is "${facts['asst.ceiling'].value}" but ${cfgRel} says ${want}`);
     const allKeys = (node, path = '') => (node && typeof node === 'object' ? Object.entries(node).flatMap(([k, v]) => [path + k, ...allKeys(v, `${path}${k}.`)]) : []);
-    for (const k of allKeys(cfg)) if (/(token|secret|password|passwd|api[_-]?key|credential)/i.test(k.split('.').pop())) err(cfgRel, `key "${k}" looks like a secret; secrets live in Vercel env vars only`);
+    const COUNTS = new Set(['max_tokens', 'max_input_tokens']); // token counts, not credentials
+    for (const k of allKeys(cfg)) if (!COUNTS.has(k.split('.').pop()) && /(token|secret|password|passwd|api[_-]?key|credential)/i.test(k.split('.').pop())) err(cfgRel, `key "${k}" looks like a secret; secrets live in Vercel env vars only`);
   }
   // No secrets where the repo keeps code and content.
   const SECRET = [/sk-ant-[A-Za-z0-9_-]{8,}/, /rediss?:\/\/[^\s"']*@/, /\b(?:ANTHROPIC_API_KEY|UPSTASH_REDIS_REST_TOKEN|KV_REST_API_TOKEN)\s*[=:]\s*["']?[A-Za-z0-9_-]{16,}/];
@@ -470,6 +509,22 @@ const assistantSummary = [];
     const txt = readFileSync(f, 'utf8');
     for (const re of SECRET) if (re.test(txt)) err(posix(relative(ROOT, f)), 'contains something shaped like a secret (an API key, token or credentialed URL)');
   }
+
+  // A2: the function. No npm dependency (only relative and node: imports under api/), and
+  // vercel.json bundles the index and the config with it.
+  const apiDir = join(ROOT, 'api');
+  if (!existsSync(join(apiDir, 'ask.mjs'))) err('api/ask.mjs', 'missing');
+  for (const f of existsSync(apiDir) ? walk(apiDir).filter((x) => /\.m?js$/.test(x)) : []) {
+    for (const im of readFileSync(f, 'utf8').matchAll(/(?:^|\n)\s*import\b[^'"]*?from\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]/g)) {
+      const spec = im[1] ?? im[2];
+      if (!spec.startsWith('.') && !spec.startsWith('node:')) err(posix(relative(ROOT, f)), `imports "${spec}": the function has no npm dependencies`);
+    }
+  }
+  try {
+    const vj = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8'));
+    const inc = vj.functions?.['api/ask.mjs']?.includeFiles ?? '';
+    for (const need of [INDEX_FILE, 'content/assistant.json']) if (!inc.includes(need)) err('vercel.json', `functions["api/ask.mjs"].includeFiles must include ${need}`);
+  } catch (e) { err('vercel.json', e.message); }
 
   // The eval set: strata, gold anchors that are index chunks, gold facts that are in the index.
   if (!existsSync(join(ROOT, EVALS_FILE))) err(EVALS_FILE, 'missing');

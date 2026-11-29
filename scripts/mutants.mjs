@@ -1,0 +1,66 @@
+// mutants.mjs — mutation check for the assistant's guards (ASSISTANT.md A2). `npm run mutants`.
+// Each mutant breaks one line of api/_lib/assistant.mjs the way a real bug would, writes the copy to
+// .build/mutants/, and runs tests/assistant.test.mjs against it (ASSISTANT_CORE). A mutant must make
+// the tests fail ("killed"); one that passes ("survived") means the tests don't guard that line,
+// and this script exits 1. A find string that no longer matches the source also exits 1, so the
+// mutants can't go stale silently. Zero dependencies; no network.
+
+import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const CORE = join(ROOT, 'api/_lib/assistant.mjs');
+const OUT = join(ROOT, '.build/mutants');
+const TESTS = join(ROOT, 'tests/assistant.test.mjs');
+
+const MUTANTS = [
+  // the ceiling check
+  ['ceiling: check removed', 'if (total > ceiling) {', 'if (false) {'],
+  ['ceiling: > becomes >= (refuses a request that fits exactly)', 'if (total > ceiling) {', 'if (total >= ceiling) {'],
+  ['ceiling: compares the total before this reservation', 'if (total > ceiling) {', 'if (total - reserve > ceiling) {'],
+  ['ceiling: reserves nothing', 'const reserve = worstCaseNano(model);', 'const reserve = 0;'],
+  ['ceiling: no rollback of a refused reservation', "try { int(await store.command(['DECRBY', spendKey, String(reserve)]), 'spend rollback'); }", 'try { }'],
+  ['ceiling: a Redis error lets the request through', "log({ kind: 'unavailable', why: `reserve: ${e.message}` });\n      return refuse(503, 'unavailable', MESSAGES.unavailable);", "log({ kind: 'unavailable', why: `reserve: ${e.message}` });"],
+  ['ceiling: a malformed total is accepted', "const total = int(r[0], 'spend total');", 'const total = Number(r[0]) || 0;'],
+  // the number check
+  ['numbers: check removed', 'if (bad.length) {', 'if (false) {'],
+  ['numbers: every number allowed', 'const bad = unsupportedNumbers(parsed.body, index.facts, chunks);', 'const bad = [];'],
+  ['numbers: audit-only numbers allowed without "retracted"', "const retractedOk = /\\bretract/i.test(body);", 'const retractedOk = true;'],
+  ['numbers: a rounded or truncated number accepted (0.87 for 0.874)', 'return numbersIn(body).filter((n) => !allowed.has(n) &&', 'return numbersIn(body).filter((n) => ![...allowed].some((a) => a.startsWith(n)) &&'],
+  ['numbers: excerpts not retrieved also count', 'const bad = unsupportedNumbers(parsed.body, index.facts, chunks);', 'const bad = unsupportedNumbers(parsed.body, index.facts, index.chunks);'],
+  // neighbours, for good measure
+  ['closed: any value opens it', "if (env.ASSISTANT_ENABLED !== 'true')", 'if (!env.ASSISTANT_ENABLED)'],
+  ['limits: per-minute check removed', 'if (perMinute > config.rate_limit.per_ip_per_minute) {', 'if (false) {'],
+  ['citations: an unretrieved citation accepted', "for (const c of cited) if (!ids.has(c)) return { refuse: 'a citation that was not retrieved' };", ''],
+  ['injection: excerpt text not escaped', "${esc(c.text)}", '${c.text}'],
+];
+
+const src = readFileSync(CORE, 'utf8');
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(OUT, { recursive: true });
+// The copy lives in .build/, so its relative imports point back into the repo by absolute URL.
+const rebase = (s) => s.replace(/from '\.\.\/\.\.\/scripts\//g, `from '${pathToFileURL(join(ROOT, 'scripts')).href}/`);
+
+const run = (core) => spawnSync(process.execPath, ['--test', TESTS], { env: { ...process.env, ASSISTANT_CORE: core }, encoding: 'utf8' });
+const base = join(OUT, 'unmutated.mjs');
+writeFileSync(base, rebase(src));
+if (run(base).status !== 0) { console.error('mutants: the tests fail on the unmutated copy; fix them first'); process.exit(1); }
+
+let survived = 0;
+let stale = 0;
+MUTANTS.forEach(([name, find, replace], i) => {
+  const at = src.indexOf(find);
+  if (at < 0 || src.indexOf(find, at + 1) >= 0) { stale++; console.log(`  STALE     ${name} (find string ${at < 0 ? 'not found' : 'not unique'})`); return; }
+  const file = join(OUT, `mutant-${String(i + 1).padStart(2, '0')}.mjs`);
+  writeFileSync(file, rebase(src.slice(0, at) + replace + src.slice(at + find.length)));
+  const r = run(file);
+  const killed = r.status !== 0;
+  if (!killed) survived++;
+  const fails = (r.stdout.match(/^ℹ fail (\d+)/m) || [])[1];
+  console.log(`  ${killed ? 'killed  ' : 'SURVIVED'}  ${name}${killed && fails ? `  (${fails} test${fails === '1' ? '' : 's'} failed)` : ''}`);
+});
+rmSync(OUT, { recursive: true, force: true });
+console.log(`mutants: ${MUTANTS.length - survived - stale} of ${MUTANTS.length} killed${survived ? `, ${survived} survived` : ''}${stale ? `, ${stale} stale` : ''}`);
+process.exit(survived || stale ? 1 : 0);

@@ -4,6 +4,12 @@
   "outputDirectory": "dist",
   "cleanUrls": true,
   "trailingSlash": false,
+  "functions": {
+    "api/ask.mjs": {
+      "includeFiles": "{api/_assistant/index.json,content/assistant.json}",
+      "maxDuration": 30
+    }
+  },
   "headers": [
     {
       "source": "/(.*)",

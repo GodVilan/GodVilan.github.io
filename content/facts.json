@@ -115,6 +115,10 @@
     "me.gla.labs":       {"value": "15+ ML labs per semester for 40+ students", "source": "Srikanth, confirmed 2026-11-26", "status": "verified", "checked": "2026-11-26"},
     "me.location":       {"value": "United States", "source": "Srikanth, 2026-11-26: show the country only, never the city or state", "status": "verified", "checked": "2026-11-26"},
     "me.workauth":       {"value": "", "source": "Srikanth chose not to show work authorization on the site (2026-11-26). Do not use this fact on any page.", "status": "todo", "checked": ""},
-    "asst.ceiling":      {"value": "$0.15", "source": "content/assistant.json ceiling.daily_usd (USD per day; Srikanth, 2026-11-28). check.mjs fails if the two differ.", "status": "verified", "checked": "2026-11-28"}
+    "asst.ceiling":      {"value": "$0.15", "source": "content/assistant.json ceiling.daily_usd (USD per day; Srikanth, 2026-11-28). check.mjs fails if the two differ.", "status": "verified", "checked": "2026-11-28"},
+    "asst.model":        {"value": "Claude Haiku 5.5", "source": "content/assistant.json model.id claude-haiku-5-5 (pinned in A2, 2026-11-28). check.mjs fails if the two differ.", "status": "verified", "checked": "2026-11-28"},
+    "asst.price.in":     {"value": "$0.10", "source": "https://platform.claude.com/docs/en/about-claude/pricing, Model pricing table, row Claude Haiku 5.5 (for prompts up to 100,000 tokens), Base input tokens: $0.10 / MTok (USD per million input tokens). Read 2026-11-28. Also content/assistant.json model.price_usd_per_mtok.input; check.mjs fails if they differ.", "status": "verified", "checked": "2026-11-28"},
+    "asst.price.out":    {"value": "$0.50", "source": "same page and row, Output tokens: $0.50 / MTok (USD per million output tokens). Read 2026-11-28. Also content/assistant.json model.price_usd_per_mtok.output; check.mjs fails if they differ.", "status": "verified", "checked": "2026-11-28"},
+    "asst.reserve":      {"value": "$0.0012", "source": "content/assistant.json: max_input_tokens 10,000 x $0.10/1M + max_tokens 400 x $0.50/1M = $0.0010 + $0.0002 (USD reserved per request before the model call). check.mjs recomputes it.", "status": "verified", "checked": "2026-11-28"}
   }
 }

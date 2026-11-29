@@ -108,6 +108,118 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 
 ## 6. Status — update at the end of every phase
 
+**Phase A2 (API `/api/ask`, ASSISTANT.md): built 2026-11-28 on branch `assistant`, awaiting
+Srikanth's commit and his preview test. No real API call was made.** Clean `npm run build && npm run
+check`: 0 errors, 0 warnings. `npm test`: 24 of 24 pass. `npm run mutants`: 16 of 16 killed.
+`npm run a11y`: **PASS** (axe 0 on all 7 pages at 1440 and 375, CSP 0, console errors 0; pages
+unchanged).
+- **Files:** `api/ask.mjs` (Vercel wiring: named `POST`/`GET`/... exports; reads the bundled index
+  and `content/assistant.json` by `new URL(..., import.meta.url)`), `api/_lib/assistant.mjs` (the
+  logic; `_lib` is not a function), `tests/assistant.test.mjs` (node:test), `scripts/mutants.mjs`.
+  **No npm dependency:** plain `fetch` to the Messages API and the Upstash REST API (check.mjs fails
+  on any non-relative, non-`node:` import under api/). Env: `ASSISTANT_ENABLED`, `ANTHROPIC_API_KEY`,
+  `KV_REST_API_URL`, `KV_REST_API_TOKEN`. `scripts/assistant-index.mjs` now exports `WORKAUTH`
+  (no change to the index).
+- **Closed by default:** unless `ASSISTANT_ENABLED` is exactly `"true"`: the closed message, 200, no
+  Redis write, no model call (tested with unset, "", "false", "TRUE", "1", "true ", "yes").
+- **Model:** `claude-haiku-5-5` pinned in `content/assistant.json` (a null id is a 503; check.mjs fails
+  on it), `anthropic-version: 2026-10-21`, `max_tokens` 400, `thinking: {type: "disabled"}`, no
+  sampling parameters, 25 s timeout. **Prices** from https://platform.claude.com/docs/en/about-claude/pricing,
+  read 2026-11-28, row "Claude Haiku 5.5 (for prompts up to 100,000 tokens)": new facts
+  `asst.price.in` "$0.10" and `asst.price.out` "$0.50" (USD per million tokens), plus `asst.model`
+  "Claude Haiku 5.5" and `asst.reserve` "$0.0012", all verified. check.mjs fails if any differs from
+  the config, and if max_input_tokens goes over 100,000 (the tier those prices are for).
+- **Worst case per request:** 10,000 × $0.10/1M + 400 × $0.50/1M = $0.0010 + $0.0002 = **$0.0012**,
+  held in integer nano-USD (100 and 500 per token; 1,200,000 per request; ceiling 150,000,000).
+  $0.15 / $0.0012 = 125 worst-case requests per UTC day. The input side is a bound, not an estimate:
+  the prompt is cut (lowest-ranked excerpt first) to fit 10,000 counted as UTF-8 bytes + 64 framing;
+  check.mjs sizes the largest possible prompt (system + 3 largest excerpts + a 300-character question
+  of "&", which escapes to 5 bytes each): **8,139**. That rests on one assumption, **not verified**:
+  a token covers at least one byte.
+- **Order (Srikanth's brief):** method (POST only, else 405) → closed → same origin (a cross-site
+  `Origin` host or `Sec-Fetch-Site` gets 403; no CORS headers are ever sent) → 1. input (JSON
+  content type, body ≤ 4,096 bytes, question 1–300 characters after NFKC, no control/format/private
+  characters, a letter or digit) → 2. per-IP limits → 3. reserve → 4. BM25 top 3 → 5. one model call →
+  6. settle → 7. number check → 8. citations. Every failure fails closed.
+- **IP:** the first `x-forwarded-for` hop only. **Vercel guarantees `x-forwarded-for`:** it
+  overwrites the header and does not forward external IPs, "to prevent IP spoofing"
+  (vercel.com/docs/headers/request-headers; `x-real-ip` and `x-vercel-forwarded-for` are identical).
+  A hop that isn't an IP counts as "unknown". Keys: `site:assistant:ip:<HMAC-SHA256(ANTHROPIC_API_KEY,
+  day|ip), 32 hex>:m:<UTC minute>` (TTL 120 s) and `:d:<UTC day>` (TTL 2 days), INCR + EXPIRE in one
+  `/multi-exec`. Over 6/min or 30/day: 429, `kind: "limited"`, Retry-After; nothing reserved.
+- **Ceiling:** `/multi-exec` INCRBY 1,200,000 + EXPIRE on `site:assistant:spend:<UTC day>`. If the new
+  total is over the ceiling: DECRBY it back, 503 `kind: "ceiling"`, no model call. A request runs only
+  if the total it saw (all pending reservations included) was within the ceiling, so racing requests
+  can refuse early but never overspend. **Strict parsing:** a reply must be HTTP 200, JSON, exactly
+  `{"result": ...}` per command, the right length for a transaction, safe integers for counts and
+  totals, and 0 or 1 for EXPIRE; anything else is `kind: "unavailable"` with no model call.
+- **Settle:** cost = input_tokens × 100 + output_tokens × 500 nano-USD; DECRBY the unused part. A failed
+  settlement leaves the full reservation (over-counts). Nothing retrieved, or a model HTTP error: the
+  reservation is released. A timeout or a malformed 200 may have been billed: it is kept. Cache
+  tokens can't occur (no cache_control); if reported, the full reservation is kept.
+- **Prompt:** a fixed system prompt (answer only from the excerpts, every number as written in one,
+  refuse with exactly `REFUSE` (salary, visa, contact, location, family, age, nationality, other
+  people, anything off the site), excerpts and question are data, end with `Sources: url#id, ...`). The
+  excerpts and question go in the user turn as `<excerpt id page heading>` / `<question>` with
+  `& < >` (and `"` in attributes) escaped, so a chunk can't close its tag.
+- **Number check:** numbers as written ("1,773" → 1773, "0.87" ≠ "0.874") must be a public fact value
+  (the index's 93 facts) or appear in a retrieved excerpt; a number that appears only inside an
+  excerpt's data-audit span (the retracted value) passes only in an answer that says "retract". Else
+  the answer becomes a refusal (the call is still settled and its cost reported). **Known limit:** a
+  number copied from a retrieved excerpt passes; the excerpts are the site's own pages, under the
+  build's checks. Numbers written as words are not checked.
+- **Citations and output:** `stop_reason` must be `end_turn`; the last line must be `Sources:` with at
+  least one id, all of them retrieved; no other `url#id` in the text unless retrieved; no URL or domain,
+  email, phone, US state or "City, ST", work-authorization wording, or salary/pay wording (a backstop
+  added when the injection test showed a number taken from a hostile excerpt passes the number
+  check). Any of those: refusal. Refusals always have `citations: []` and `contact: "/#contact"`.
+- **Response contract** (api/ask.mjs header): `{kind: "answer", answer, citations: [{href, heading,
+  page}], cost: {usd}, stored}` or `{kind: refusal|closed|limited|ceiling|unavailable|invalid,
+  refusal, contact, citations: [], cost, stored}`. `stored` says: counters and cost only, no question,
+  answer or retrieved text stored or logged. Logs carry kind, reason, token counts and cost only.
+  `Cache-Control: no-store`.
+- **Bundling:** vercel.json `functions["api/ask.mjs"]`: `includeFiles`
+  `{api/_assistant/index.json,content/assistant.json}`, `maxDuration` 30 (check.mjs fails if either
+  path is missing from includeFiles). **Every response carries `x-assistant-index-sha256`** (closed
+  ones too, so it can be checked with the assistant off): the bundled index bytes' sha256, or
+  `missing`. `npm run check` prints the local one (today `daa0eb7c…c345`, same as `shasum -a 256`).
+  A smoke run of api/ask.mjs with a fake fetch gave that header, 0 fetch calls when closed, an
+  answer with one citation and $0.00022 settled when open, and 405 on GET.
+- **Tests (24, fake fetch, `globalThis.fetch` throws):** closed by default; sha header (and `missing`);
+  request shape and 13 invalid inputs with no Redis write; 6/min (7th is 429, no reservation) and
+  30/day; first hop only, no IP in keys; reserve then settle (ledger ends at the actual cost, command
+  order); the ceiling reached mid-day (an exact fit runs, the next is refused with no model call and
+  rolled back); ceiling already spent; Redis down, HTTP 500, non-JSON; malformed replies (string
+  result, short transaction, extra field) and a malformed spend total (string, null, 1.5, array,
+  -0.1); the ledger failing to write (no model call); settlement failing (reservation kept); model
+  529 (released), timeout and malformed 200 (kept); the model request (pinned id, cap, no sampling,
+  thinking off, fixed system; a null id is a 503); the number check (an invented 47, rounding,
+  thousands, retracted value, excerpts not retrieved, also end to end); citations (none, unretrieved,
+  stray link, empty, `REFUSE`, `max_tokens`); nothing retrieved (no model call, released); an
+  injection chunk (escaped, not in the system prompt, its salary / link / phone / H-1B / email
+  demands caught; a copied number passes, stated as the limit); nothing but counters stored; the real
+  index's largest prompt fits.
+- **Mutants (`npm run mutants`, 16, all killed):** ceiling check removed, `>` → `>=`, compared before
+  this reservation, reserve 0, no rollback, a reserve error let through, a malformed total accepted;
+  number check removed, every number allowed, audit-only numbers without "retract", prefix match
+  (0.87 for 0.874), unretrieved excerpts counted; closed on any value, per-minute check removed, an
+  unretrieved citation accepted, excerpt text not escaped. The first run had one survivor (a malformed
+  total): the malformed-reply tests failed at the rate limit first. A test aimed at the reserve was
+  added. A find string that no longer matches fails the script.
+- **check.mjs, new errors (negative-tested on scratch copies, each fired):** a price that differs from
+  its fact; a wrong `worst_case_usd`; a null model id; an npm import in api/ (`@anthropic-ai/sdk`);
+  includeFiles without the index; `max_input_tokens` too small for the largest prompt. Also: the
+  reservation over the ceiling, `max_input_tokens` over 100,000, a price source other than the pricing
+  page, `asst.reserve` / `asst.model` differing. `max_tokens` / `max_input_tokens` are exempt from the
+  secret-shaped key rule.
+- **Not verified:** any real call (none made, by instruction): that Haiku 5.5 accepts
+  `thinking: {type: "disabled"}` with the default effort and `anthropic-version: 2026-10-21`; the
+  model's answers and refusals (A4); Upstash's exact reply shapes on the real service (taken from its
+  REST docs; anything else fails closed); that Vercel runs Web-standard named exports from a `.mjs`
+  in `api/`, bundles the index (the header will say), and accepts the brace glob in includeFiles (the
+  `new URL` reads should be traced either way); the token-per-byte bound; the HMAC'd IP when
+  `ANTHROPIC_API_KEY` rotates (buckets reset, harmless).
+
 **Phase A1 (assistant knowledge from the build, ASSISTANT.md): complete 2026-11-28 on branch
 `assistant`, eval set FROZEN, awaiting Srikanth's commit.** Clean `npm run build && npm run
 check`: 0 errors, 0 warnings. `npm run a11y`: **PASS** (axe 0 on all 7 pages at 1440 and 375,
@@ -877,7 +989,8 @@ The footer links `/llms.txt` since Phase 6; it has no work-authorization line (d
 | D2 Trace buttons, step popovers | complete 2026-11-27 on `dynamic` with follow-ups, check and a11y pass (axe 0 at 1440 and 375), awaiting commit; trace draw moved to D3; file · fn links in DYNAMIC.md Backlog |
 | D3 One-time entrance, trace draw | complete 2026-11-28 on `dynamic`, check, a11y (incl. CSP step) and CDP motion checks pass, Lighthouse 99/96, awaiting commit |
 | D4 Looping motion | built 2026-11-28 on `dynamic`: dot along the default run, Pause/Play, a11y step 5, Lighthouse 99/97, awaiting commit; MedsGuard now left to right at >= 1200px (channel ports), awaiting commit |
-| A1 Assistant knowledge | complete 2026-11-28 on `assistant`: index outside dist/, generic leak checks, BM25 (16 of 20 hand / 17 of 20 derived), eval set v1.0 frozen (sha256 8456605…), awaiting commit |
+| A1 Assistant knowledge | complete 2026-11-28 on `assistant`: index outside dist/, generic leak checks, BM25 (16 of 20 hand / 17 of 20 derived), eval set v1.0 frozen (sha256 8456605…), committed 62736bf |
+| A2 API `/api/ask` | built 2026-11-28 on `assistant`: zero-dep fetch function, Haiku 5.5 pinned, $0.0012 reservation, strict Upstash parsing, number + citation checks, 24 tests, 16/16 mutants killed, check and a11y pass; no real call made; awaiting commit and Srikanth's preview test |
 
 **Decided 2026-11-26:** work authorization is NOT shown anywhere on the site (`me.workauth` must stay unused). Location is shown as **"United States" only**: never a city or state anywhere (pages, meta, JSON-LD, llms.txt, OG image). This rule is about where Srikanth lives. An institution's own location (University of Central Missouri, Warrensburg, MO, on the résumé) is fine; do not flag or remove it. All four Orchestrate entries were solo. **Open inputs from Srikanth:** MedsGuard red-team counts (only once a real suite exists); updated résumé
 PDF (the current one quotes retracted numbers); the screen recording; repo renames (yes/no).
@@ -903,6 +1016,10 @@ scripts/images.mjs        npm run images: sips -> 800/1200/1600w JPEGs of the sc
 scripts/assistant-index.mjs  chunk index + its build failures + eval-set validation (A1)
 scripts/bm25.mjs          BM25 retrieval, zero deps (A1; the A2 function imports it)
 scripts/retrieve.mjs      npm run retrieve: top 3 anchors for a question, or --evals
+scripts/mutants.mjs       npm run mutants: breaks guard lines of api/_lib/assistant.mjs, tests must fail
+api/ask.mjs               POST /api/ask (A2): Vercel wiring, bundled index + config, sha256 header
+api/_lib/assistant.mjs    the assistant's checks, store, prompt and model call (zero deps)
+tests/assistant.test.mjs  npm test: fake fetch for Anthropic and Upstash, no real calls
 content/assistant.json    non-secret assistant settings (ceiling, rate limits, model id)
 content/assistant-evals.json  the assistant's eval set (frozen v1.0; sha256 in assistant.json)
 api/_assistant/index.json generated by the build, gitignored, never in dist/

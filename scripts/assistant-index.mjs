@@ -213,7 +213,7 @@ export const LEAK_CHECKS = {
   ],
   digits: [['a number', /\d/]],
 };
-const WORKAUTH = [
+export const WORKAUTH = [
   /\bwork[-\s]authori[sz]ation\b|\bauthori[sz]ed to work\b|\bvisa\b|\bsponsor(?:ship|ed|s)?\b|\bH-?1B\b|\bgreen card\b|\bpermanent resident\b/i,
   /\b(?:STEM )?OPT\b|\bCPT\b|\bF-1\b|\bEAD\b/,
 ];
