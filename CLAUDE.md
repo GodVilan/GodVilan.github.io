@@ -108,6 +108,35 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 
 ## 6. Status — update at the end of every phase
 
+**MedsGuard left-to-right layout (Srikanth's follow-up, 2026-11-28): done on `dynamic`, awaiting
+commit.** The horizontal layout met every existing check, so the fallback (vertical diagram beside
+"What each step does") was not needed.
+- `content/diagrams/medsguard.json`: `"horizontal": false` replaced by `"breaks": [3, 6]` (three
+  rows: Statement-Parse-Check and slot / Referee-Question-Policy screen / Sign token-Person
+  confirms-Verify token-SQLite write-Response). The page's figure lost `.diagram-figure-v`; the CSS
+  for it stays (diagram.mjs still supports `"horizontal": false`, now unused).
+- **Channel ports (diagram.mjs, h only):** a node that sends two or more channel lines with
+  different targets out of one side gives each its own x, 28px apart from its centre: the nearest
+  target at the centre on the lowest of those tracks, farther ones further right on higher tracks.
+  Policy screen: skipped / missed at the centre, refused 28px right; "taken" is the carriage return
+  from the bottom-left third. It applies only with two or more such lines, so Scholium, Evidence
+  Review, Deletion Audit and DARE-Rec are **byte-identical**, and so is MedsGuard's top-down SVG.
+- **Checks unchanged:** spacing >= 24px, crossings only at arrowheads; **no allowCrossings entry**.
+  Without ports all 36 two-break choices failed them; with ports [3, 6] passes.
+- **Refusals** stay accent (refused from Policy screen and from Verify token). Labels at 1440,
+  1200, 1199, 375 and 320 (scratch CDP script): none touches a node, an edge or another label, none
+  leaves the viewBox; node labels 16px at 1440 (1136px wide); page overflow 0 at every width,
+  320 included. Console empty.
+- **Traces, draw and dot on the new layout:** screenshots at 1440 (in `.build/shots/`, gitignored)
+  show the dot on the "taken" wrap, S03 and S13 highlighted. `npm run a11y` runs the trace draws
+  and all 21 loop checks at 1440 on it: **PASS** on all 7 pages.
+  MedsGuard at 1440 and 375: axe 0 (also with a trace and a popover), Tab 11/11 visible nodes with
+  0 in the hidden layout (it now has one), draws 3/3 + 1 interrupted, loop 21 checks, CSP 0, console
+  errors 0; JS off: 22 nodes (both SVGs) all ignored in the AX tree.
+- **Lighthouse 12.8.2 mobile /work/medsguard, two runs:** 99 / 99 (LCP 1.8 s, TBT 0, CLS 0),
+  A11y, BP, SEO 100. `npm run check`: 0 errors, 0 warnings.
+- **Not verified:** Safari, Firefox, a real device.
+
 **Phase D4 (looping dot with Pause/Play, DYNAMIC.md): built 2026-11-28 on branch `dynamic`,
 awaiting Srikanth's commit.** Clean `rm -rf dist .build && npm run build && npm run check`: 0 errors,
 0 warnings. `site.js` **7,677 B gzipped** (budget 10,240; was 6,277).
@@ -762,7 +791,7 @@ The footer links `/llms.txt` since Phase 6; it has no work-authorization line (d
 | D1 Traces and step details | complete 2026-11-27, check passes, awaiting commit; Evidence Review verifier-repair trace left out (Srikanth's decision) |
 | D2 Trace buttons, step popovers | complete 2026-11-27 on `dynamic` with follow-ups, check and a11y pass (axe 0 at 1440 and 375), awaiting commit; trace draw moved to D3; file · fn links in DYNAMIC.md Backlog |
 | D3 One-time entrance, trace draw | complete 2026-11-28 on `dynamic`, check, a11y (incl. CSP step) and CDP motion checks pass, Lighthouse 99/96, awaiting commit |
-| D4 Looping motion | built 2026-11-28 on `dynamic`: dot along the default run, Pause/Play, a11y step 5, Lighthouse 99/97, awaiting commit |
+| D4 Looping motion | built 2026-11-28 on `dynamic`: dot along the default run, Pause/Play, a11y step 5, Lighthouse 99/97, awaiting commit; MedsGuard now left to right at >= 1200px (channel ports), awaiting commit |
 
 **Decided 2026-11-26:** work authorization is NOT shown anywhere on the site (`me.workauth` must stay unused). Location is shown as **"United States" only**: never a city or state anywhere (pages, meta, JSON-LD, llms.txt, OG image). This rule is about where Srikanth lives. An institution's own location (University of Central Missouri, Warrensburg, MO, on the résumé) is fine; do not flag or remove it. All four Orchestrate entries were solo. **Open inputs from Srikanth:** MedsGuard red-team counts (only once a real suite exists); updated résumé
 PDF (the current one quotes retracted numbers); the screen recording; repo renames (yes/no).

@@ -16,6 +16,12 @@
 //   other col                    down then across         [across then down]
 //   (h only) next line           the last node of a line to the first of the next: a carriage return
 //   (h only) other cross-line    a track in the channel between the two lines
+//   (h only) channel ports       a node that sends two or more channel lines (different targets)
+//                                out of one side gives each its own x, 28px apart from its centre
+//                                outward: the nearest target leaves at the centre on the track
+//                                nearest the next line, farther targets further out on higher
+//                                tracks, so no drop crosses another's track (MedsGuard's Policy
+//                                screen). A carriage return still leaves at the bottom-left third.
 // Edges sharing side + lane + target (or the same channel target) share one line and one label.
 // Presentation attributes only (CSP style-src 'self'), no animation, role="img", and a <desc>
 // generated from the edges so it names every branch. Hooks for site.js (D2): each node is
@@ -235,6 +241,29 @@ function layoutHorizontal(spec, id) {
     k.key = `${e.to}:${e.label ?? ''}:${e.tone ?? ''}`;
     if (!tracks[k.gap].includes(k.key)) tracks[k.gap].push(k.key);
   });
+  // Channel ports: per source node and side, its distinct channel lines by target position
+  // (line, then index along it), nearest first. Their tracks are ordered farthest first (upper).
+  const chOut = new Map();
+  spec.edges.forEach((e, i) => {
+    const k = kinds[i];
+    if (k.t !== 'channel') return;
+    const b = nodeById[e.to];
+    const side = `${e.from}:${lineOf(b.row) > lineOf(nodeById[e.from].row) ? 'B' : 'T'}`;
+    const list = chOut.get(side) ?? [];
+    if (!list.some((x) => x.key === k.key)) list.push({ key: k.key, at: lineOf(b.row) * 1000 + b.row - startOf(lineOf(b.row)), gap: k.gap });
+    chOut.set(side, list);
+  });
+  const portOf = {};
+  for (const [side, list] of chOut) {
+    if (list.length < 2) continue;
+    list.sort((p, q) => p.at - q.at);
+    list.forEach((x, n) => { portOf[`${side}:${x.key}`] = n * 28; });
+    const t = tracks[list[0].gap];
+    const mine = t.filter((key) => list.some((x) => x.key === key));
+    const order = [...list].reverse().map((x) => x.key);
+    let j = 0;
+    for (let n = 0; n < t.length; n++) if (mine.includes(t[n])) t[n] = order[j++];
+  }
   spec.edges.forEach((e, i) => { if (kinds[i].t === 'wrap') { kinds[i].key = `wrap:${i}`; tracks[kinds[i].gap].push(kinds[i].key); } });
 
   // Vertical extent of each line, then node boxes.
@@ -301,8 +330,9 @@ function layoutHorizontal(spec, id) {
       const ty = trackY[k.key];
       const down = lineOf(b.row) > lineOf(a.row);
       const nx = b.L + (2 * g.w) / 3;
-      d = `M${a.cx},${down ? a.B : a.T} V${ty} H${nx} V${down ? b.T : b.B}`;
-      if (e.label) group(`ch:${k.key}`, { lines: wrapWords(e.label, 18), y: ty - 6, color: text, up: true }).xs.push(a.cx, nx);
+      const sx = a.cx + (portOf[`${a.id}:${down ? 'B' : 'T'}:${k.key}`] ?? 0);
+      d = `M${sx},${down ? a.B : a.T} V${ty} H${nx} V${down ? b.T : b.B}`;
+      if (e.label) group(`ch:${k.key}`, { lines: wrapWords(e.label, 18), y: ty - 6, color: text, up: true }).xs.push(sx, nx);
     } else {
       d = `M${a.R},${a.cy} H${b.cx} V${b.row > a.row ? b.T : b.B}`;
     }
