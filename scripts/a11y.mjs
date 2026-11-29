@@ -18,9 +18,16 @@
 //      event or Chrome's security log line) fails, and so does a draw that leaves a drawing class
 //      or a style attribute on an edge. The served page must carry the vercel.json CSP header
 //      (serve.mjs applies it), or this step fails rather than pass vacuously.
+//   5. D4 loop, on every page whose diagram data names a `loop` (and none elsewhere): the
+//      Pause/Play button comes before the diagram, is at least 44px, and works by real Enter and
+//      Space presses; the dot moves on screen, stops while paused (and stays paused after a trace
+//      and Clear), is gone while a trace is selected or a popover is open and moves again after,
+//      stops off screen and while the tab reports hidden; under reduced motion (switched on while
+//      it runs, and at load) there is no dot and the control is hidden.
+// On every page and step, any console error, uncaught exception or CSP line fails.
 // Then with JavaScript disabled, on every diagram page: no node has role="button", a tabindex
 // or a button role in Chrome's accessibility tree, the SVGs keep role="img", and no trace
-// controls or popover exist (site.js adds them all).
+// controls, loop control, dot or popover exist (site.js adds them all).
 // Any axe violation or failed check exits 1.
 
 import { spawn } from 'node:child_process';
@@ -74,11 +81,15 @@ await new Promise((r) => ws.addEventListener('open', r));
 let seq = 0;
 const pending = new Map();
 let loaded = false;
+const consoleErr = []; // console errors, uncaught exceptions and error log lines, per page
 const securityLog = []; // Chrome's console lines for CSP violations (Log domain, source "security")
 ws.addEventListener('message', (m) => {
   const d = JSON.parse(m.data);
   if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); } else if (d.method === 'Page.loadEventFired') loaded = true;
   else if (d.method === 'Log.entryAdded' && (d.params.entry.source === 'security' || /Content Security Policy/i.test(d.params.entry.text))) securityLog.push(d.params.entry.text);
+  if (d.method === 'Log.entryAdded' && d.params.entry.level === 'error') consoleErr.push(`${d.params.entry.source}: ${d.params.entry.text}${d.params.entry.url ? ` (${d.params.entry.url})` : ''}`);
+  else if (d.method === 'Runtime.exceptionThrown') consoleErr.push(`exception: ${d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text}`);
+  else if (d.method === 'Runtime.consoleAPICalled' && (d.params.type === 'error' || d.params.type === 'assert')) consoleErr.push(`console.${d.params.type}: ${d.params.args.map((a) => a.value ?? a.description).join(' ')}`);
 });
 const send = (method, params = {}) => new Promise((r) => { const id = ++seq; pending.set(id, r); ws.send(JSON.stringify({ id, method, params })); });
 const ev = async (expression) => {
@@ -92,6 +103,27 @@ await send('Page.enable');
 await send('DOM.enable');
 await send('Accessibility.enable');
 await send('Log.enable');
+await send('Runtime.enable');
+const key = async (k) => {
+  const [code, vk, text] = k === 'Enter' ? ['Enter', 13, '\r'] : k === ' ' ? ['Space', 32, ' '] : [k, 0, undefined];
+  await send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, windowsVirtualKeyCode: vk, ...(text ? { text } : {}) });
+  await send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code, windowsVirtualKeyCode: vk });
+};
+const motion = (value) => send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value }] });
+// In-page helpers for step 5, defined on each call (navigation clears them).
+const LOOP_JS = `window.__l = (() => {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const dots = () => [...document.querySelectorAll('svg.diagram .dg-dot')];
+  const pos = () => { const d = dots()[0]; return d ? d.getAttribute('cx') + ',' + d.getAttribute('cy') : null; };
+  const bar = document.querySelector('.loop-bar');
+  return {
+    wait, dots, bar, btn: bar && bar.querySelector('button'),
+    fig: bar && bar.nextElementSibling,
+    // 'moving' | 'still' | 'none' (no dot), over 400 ms
+    state: async () => { const a = pos(); await wait(400); const b = pos(); return a === null || b === null ? 'none' : a === b ? 'still' : 'moving'; },
+    barShown: () => !!bar && !bar.hidden && bar.getBoundingClientRect().height > 0,
+  };
+})(); true`;
 // Every CSP violation on every page, from before any page script runs.
 await send('Page.addScriptToEvaluateOnNewDocument', { source: "window.__csp = []; document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(e.violatedDirective + ' ' + (e.blockedURI || 'inline') + (e.sample ? ' ' + JSON.stringify(e.sample) : '')));" });
 // Trace draws run only with motion allowed; pin it so a host setting can't skip step 4.
@@ -105,6 +137,7 @@ for (const [w, h, mobile] of WIDTHS) {
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
   await send('Emulation.setTouchEmulationEnabled', { enabled: mobile, maxTouchPoints: mobile ? 5 : 0 });
   for (const p of pages) {
+    consoleErr.length = 0;
     await go(p);
     const v1 = await axe();
     const isDiagram = await ev('!!document.querySelector("svg.diagram")');
@@ -174,8 +207,62 @@ for (const [w, h, mobile] of WIDTHS) {
         if (draw.left) problems.push(`${w} ${p}: ${draw.left} edge(s) left with a drawing class or style attribute after the draws`);
         tabInfo += `; draws ${draw.drew}/${draw.traces} + 1 interrupted, CSP violations ${draw.csp.length + securityLog.length}`;
       }
+      // 5. The D4 loop.
+      await go(p);
+      securityLog.length = 0;
+      const wantLoops = await ev('(() => { const d = document.getElementById("diagram-data"); return d ? Object.values(JSON.parse(d.textContent).diagrams).filter((x) => x.loop).length : 0; })()');
+      const nbars = await ev('document.querySelectorAll(".loop-bar").length');
+      if (nbars !== wantLoops) problems.push(`${w} ${p}: ${nbars} loop control(s) for ${wantLoops} diagram(s) with a loop`);
+      if (wantLoops && nbars) {
+        const L = (expr) => ev(`(async () => { const l = window.__l; ${expr} })()`);
+        const seen = [];
+        const expect = async (what, expr, ok) => { const v = await L(expr); seen.push(`${what}=${v}`); if (v !== ok) problems.push(`${w} ${p}: loop, ${what}: got ${JSON.stringify(v)}, want ${JSON.stringify(ok)}`); };
+        await ev(LOOP_JS);
+        const geo = await L(`const b = l.btn.getBoundingClientRect(); return { h: b.height, w: b.width, before: !!(l.bar.compareDocumentPosition(l.fig.querySelector('svg.diagram')) & Node.DOCUMENT_POSITION_FOLLOWING), tag: l.btn.tagName, label: l.btn.textContent };`);
+        if (geo.h < 44 || geo.w < 44) problems.push(`${w} ${p}: loop button is ${geo.w}x${geo.h}px, under 44px`);
+        if (!geo.before || geo.tag !== 'BUTTON' || geo.label !== 'Pause motion') problems.push(`${w} ${p}: loop control ${JSON.stringify(geo)} (want a <button> "Pause motion" before the diagram)`);
+        await expect('on screen', `l.fig.scrollIntoView({ block: 'center', behavior: 'instant' }); await l.wait(1300); return await l.state();`, 'moving');
+        await expect('one dot, in the shown layout', `const d = l.dots(); return d.length === 1 && d[0].closest('svg').getBoundingClientRect().width > 0 && getComputedStyle(d[0]).display !== 'none';`, true);
+        await L(`l.btn.focus(); return 1;`);
+        await key('Enter');
+        await expect('label after Enter', `return l.btn.textContent;`, 'Play motion');
+        await expect('paused', `return await l.state();`, 'still');
+        await expect('trace selected while paused', `document.querySelector('.trace-btn[data-trace]').click(); return await l.state();`, 'none');
+        await expect('after Clear, still paused', `document.querySelector('.trace-clear').click(); return await l.state();`, 'still');
+        await L(`l.btn.focus(); return 1;`);
+        await key(' ');
+        await expect('label after Space', `return l.btn.textContent;`, 'Pause motion');
+        await expect('playing', `return await l.state();`, 'moving');
+        await expect('trace selected', `document.querySelector('.trace-btn[data-trace]').click(); return await l.state();`, 'none');
+        await expect('after Clear', `document.querySelector('.trace-clear').click(); await l.wait(100); return await l.state();`, 'moving');
+        await expect('popover open', `const g = [...document.querySelectorAll('.dg-node[tabindex]')].find((n) => n.getBoundingClientRect().width); g.focus(); if (document.getElementById('step-pop').hidden) g.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return document.getElementById('step-pop').hidden ? 'popover did not open' : await l.state();`, 'none');
+        await key('Escape');
+        await expect('popover closed', `return await l.state();`, 'moving');
+        await expect('off screen', `scrollTo({ top: 0, behavior: 'instant' }); await l.wait(100); return await l.state();`, 'still');
+        await expect('back on screen', `l.fig.scrollIntoView({ block: 'center', behavior: 'instant' }); await l.wait(100); return await l.state();`, 'moving');
+        await expect('tab hidden', `Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); await l.wait(50); return await l.state();`, 'still');
+        await expect('tab visible', `delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); await l.wait(50); return await l.state();`, 'moving');
+        await motion('reduce');
+        await expect('reduced motion switched on: dot', `await l.wait(50); return await l.state();`, 'none');
+        await expect('reduced motion switched on: control shown', `return l.barShown();`, false);
+        await motion('no-preference');
+        await expect('motion allowed again', `await l.wait(50); return l.barShown() && await l.state();`, 'moving');
+        const csp = await ev('window.__csp.length');
+        await motion('reduce');
+        await go(p);
+        await ev(LOOP_JS);
+        await expect('reduced motion at load: dot', `l.fig.scrollIntoView({ block: 'center', behavior: 'instant' }); await l.wait(1300); return l.dots().length;`, 0);
+        await expect('reduced motion at load: control shown', `return l.barShown();`, false);
+        await motion('no-preference');
+        if (csp || securityLog.length) problems.push(`${w} ${p}: ${csp} CSP violation event(s), ${securityLog.length} security log line(s) during the loop checks`);
+        tabInfo += `; loop: ${seen.length} checks, CSP ${csp + securityLog.length}`;
+      }
     }
-    lines.push(`  ${String(w).padEnd(5)} ${p.padEnd(24)} axe ${v1.length}${v2 ? ` / with trace + popover ${v2.length}` : ''}${tabInfo}`);
+    // The 404 page is served with status 404 on purpose; Chrome logs that for the document itself.
+    const errs = consoleErr.filter((e) => !(p === '/404' && /status of 404/.test(e) && e.endsWith(`(${base}${p})`)));
+    for (const e of errs.slice(0, 3)) problems.push(`${w} ${p}: console ${e}`);
+    if (errs.length > 3) problems.push(`${w} ${p}: ${errs.length - 3} more console error(s)`);
+    lines.push(`  ${String(w).padEnd(5)} ${p.padEnd(24)} axe ${v1.length}${v2 ? ` / with trace + popover ${v2.length}` : ''}${tabInfo}; console errors ${errs.length}`);
   }
 }
 
@@ -197,10 +284,10 @@ for (const p of pages) {
     if (role === 'button' || focusable) problems.push(`JS off ${p}: a node is ${role}${focusable ? ', focusable' : ''}`);
     roles.set(role, (roles.get(role) ?? 0) + 1);
   }
-  const dom = await ev('({ attrs: document.querySelectorAll(".dg-node[role], .dg-node[tabindex]").length, img: [...document.querySelectorAll("svg.diagram")].every((s) => s.getAttribute("role") === "img"), controls: document.querySelectorAll(".trace-bar, #step-pop").length })');
+  const dom = await ev('({ attrs: document.querySelectorAll(".dg-node[role], .dg-node[tabindex]").length, img: [...document.querySelectorAll("svg.diagram")].every((s) => s.getAttribute("role") === "img"), controls: document.querySelectorAll(".trace-bar, #step-pop, .loop-bar, .dg-dot").length })');
   if (dom.attrs) problems.push(`JS off ${p}: ${dom.attrs} node(s) carry role or tabindex in the HTML`);
   if (!dom.img) problems.push(`JS off ${p}: a diagram SVG lost role="img"`);
-  if (dom.controls) problems.push(`JS off ${p}: trace controls or the popover exist without JS`);
+  if (dom.controls) problems.push(`JS off ${p}: trace controls, the loop control, the dot or the popover exist without JS`);
   lines.push(`  JS off ${p.padEnd(24)} ${ids.length} nodes, AX roles ${[...roles].map(([r, c]) => `${r} ${c}`).join(', ')}; role/tabindex attrs ${dom.attrs}; svg role=img ${dom.img}`);
 }
 cleanup();

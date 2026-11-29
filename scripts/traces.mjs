@@ -7,6 +7,8 @@
 //                         outcome, steps: [{ node, note }], export_path? }],
 //     export_nodes?: { "<graph node>": ["<diagram node id>", ...] },
 //     stage_nodes?: { "<guardrail stage>": "<diagram node id>" },
+//     loop: "<trace id>" (required with traces: the default run the D4 dot follows, the
+//            answered or successful one),
 //     none?: "why there are no traces" (required when traces is empty) }
 // A `url` must be a GitHub blob link pinned to a full commit sha and end in its `file`.
 // `export_nodes` ties a repo's own node-path export to the diagram: each mapped diagram node's
@@ -54,6 +56,8 @@ export function validateTraces(spec, data) {
   const edges = new Set((spec.edges ?? []).map((e) => `${e.from} -> ${e.to}`));
   if (!data.traces.length && !str(data.none)) errors.push('has no traces: give "none", the reason, which the page shows');
   if (data.traces.length && data.none !== undefined) errors.push('has traces and "none"; drop "none"');
+  if (data.traces.length && !data.traces.some((t) => t && t.id === data.loop)) errors.push(`needs "loop": the id of the trace the looping dot follows (one of ${data.traces.map((t) => t?.id).join(', ')}), got ${JSON.stringify(data.loop)}`);
+  if (!data.traces.length && data.loop !== undefined) errors.push('has "loop" but no traces; drop "loop"');
   const ids = new Set();
   data.traces.forEach((t, i) => {
     const name = `trace ${JSON.stringify(t?.id ?? i)}`;
@@ -156,6 +160,7 @@ export function diagramData(spec, data) {
     nodes: Object.fromEntries(spec.nodes.map((n) => [n.id, pick(n, ['label', 'sub', 'kind', 'file', 'fn'])])),
     edges: spec.edges.map((e) => pick(e, ['from', 'to', 'label', 'conditional', 'tone'])),
     traces: data.traces,
+    ...(data.loop ? { loop: data.loop } : {}),
     ...(data.none ? { none: data.none } : {}),
   };
 }

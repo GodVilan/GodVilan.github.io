@@ -1,5 +1,6 @@
 {
   "_source": "deletion-audit-agent, origin/main 70ec0ed, read 2026-11-27. Both runs are in code/docs/GOLDEN_TRACE.md, written by `python3 code/main.py --trace case_07 case_538` (main.write_trace runs the real pipeline). build_engine reads every media file and loads all evidence once, before any request, so the Read media and Load evidence notes describe that shared step. main.classify resolves identity before it calls the intent agent, which is the order drawn. The second run is from the test split: the public samples have no request that does not ask for deletion (README: sample gold has no NOT_APPLICABLE), and case_538 is the one such request with a recorded trace.",
+  "loop": "case_07",
   "traces": [
     {
       "id": "case_07",
