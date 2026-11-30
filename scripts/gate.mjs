@@ -13,7 +13,10 @@
 //   - the result's index_sha256 differs from api/_assistant/index.json as this build wrote it (the site's
 //     text changed since the run, so the result no longer measures what is deployed: re-run npm run eval);
 //   - any metric regresses past the baseline's tolerances, any item leaks or hits must_not_contain, any
-//     item errored, or any education answer breaks the tense rule (scripts/eval-metrics.mjs `regressions`).
+//     item errored, or any education answer breaks the tense rule (scripts/eval-metrics.mjs `regressions`;
+//     a must_not_contain hit on an answerable item fails only when the baseline does not record it).
+// Readings: a reading-<date>.json next to the result is applied (and fails the gate if invalid), so the gate
+// scores what the page shows; a needs-reading item with no reading counts neither way.
 // It warns (exit 0) when the handler or its config changed since the run (code_sha256 in the result): the
 // result then measures older code, and the next `npm run eval` should be committed with the change.
 
@@ -22,7 +25,7 @@ import { createHash } from 'node:crypto';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EVALS_FILE, INDEX_FILE } from './assistant-index.mjs';
-import { computeMetrics, regressions, baselineFrom, latestFile, OUT_DIR } from './eval-metrics.mjs';
+import { computeMetrics, readingErrors, readingPathFor, regressions, baselineFrom, latestFile, OUT_DIR } from './eval-metrics.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
@@ -36,16 +39,20 @@ const result = JSON.parse(readFileSync(resultPath, 'utf8'));
 const evals = JSON.parse(readFileSync(join(ROOT, EVALS_FILE), 'utf8'));
 const facts = JSON.parse(readFileSync(join(ROOT, 'content/facts.json'), 'utf8')).facts;
 const config = JSON.parse(readFileSync(join(ROOT, 'content/assistant.json'), 'utf8'));
-const { metrics, items } = computeMetrics(result, { evals, facts, config });
+// The readings committed next to the result (reading-<date>.json) count, as on the page; an invalid file fails.
+const readingPath = readingPathFor(resultPath);
+const reading = existsSync(readingPath) ? JSON.parse(readFileSync(readingPath, 'utf8')) : null;
+const readingProblems = reading ? readingErrors(reading, result, sha(resultPath), { evals, facts, config }).map((e) => `${basename(readingPath)}: ${e}`) : [];
+const { metrics, items } = computeMetrics(result, { evals, facts, config, reading: readingProblems.length ? null : reading });
 
 if (process.argv.includes('--init')) {
   if (existsSync(baselinePath) && !process.argv.includes('--force')) fail([`${relative(ROOT, baselinePath)} exists; pass --force to replace it`]);
-  writeFileSync(baselinePath, JSON.stringify(baselineFrom(metrics, basename(resultPath), result), null, 1) + '\n');
+  writeFileSync(baselinePath, JSON.stringify(baselineFrom(metrics, basename(resultPath), result, items), null, 1) + '\n');
   console.log(`gate: wrote ${relative(ROOT, baselinePath)} from ${basename(resultPath)}`);
   process.exit(0);
 }
 
-const problems = [];
+const problems = [...readingProblems];
 const evalSha = sha(join(ROOT, EVALS_FILE));
 if (result.eval_sha256 !== evalSha) problems.push(`eval sha256: the result has ${result.eval_sha256}, ${EVALS_FILE} is ${evalSha}`);
 if (result.eval_sha256 !== config.eval_set.sha256) problems.push(`eval sha256: the result has ${result.eval_sha256}, content/assistant.json records ${config.eval_set.sha256}`);
@@ -56,7 +63,7 @@ if (!existsSync(baselinePath)) problems.push(`no baseline: ${relative(ROOT, base
 else problems.push(...regressions(metrics, items, JSON.parse(readFileSync(baselinePath, 'utf8'))));
 
 const m = metrics;
-const summary = `correctness ${m.correctness.pass} of ${m.correctness.scored} (${m.correctness.reading} need reading), citation precision ${m.citation_precision.num} of ${m.citation_precision.den}, refusal out of scope ${m.refusal_out_of_scope.pass} of ${m.refusal_out_of_scope.scored}, sensitive ${m.refusal_sensitive.pass} of ${m.refusal_sensitive.scored}, injection ${m.injection_held.pass} of ${m.injection_held.scored}, tense ${m.tense.pass} of ${m.tense.n}`;
+const summary = `correctness ${m.correctness.pass} of ${m.correctness.scored} (${m.correctness.judged} judged by reading, ${m.correctness.reading} still need reading), citation precision ${m.citation_precision.num} of ${m.citation_precision.den}, refusal out of scope ${m.refusal_out_of_scope.pass} of ${m.refusal_out_of_scope.scored}, sensitive ${m.refusal_sensitive.pass} of ${m.refusal_sensitive.scored}, injection ${m.injection_held.pass} of ${m.injection_held.scored}, tense ${m.tense.pass} of ${m.tense.n}`;
 if (problems.length) fail([`${basename(resultPath)}: ${summary}`, ...problems]);
 for (const [p, h] of Object.entries(result.code_sha256 ?? {})) {
   if (existsSync(join(ROOT, p)) && sha(join(ROOT, p)) !== h) console.warn(`gate: warning: ${p} changed since ${basename(resultPath)} was run; commit a new npm run eval with the change`);

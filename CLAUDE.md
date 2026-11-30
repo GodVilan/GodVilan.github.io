@@ -116,23 +116,31 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 ## 6. Status — update at the end of every phase
 
 **Phase A4 (frozen eval, gate and case study; docs/redesign/A4_BRIEF.md, details in ASSISTANT.md "A4 as
-built"), built 2026-11-29/30 on `assistant`, waiting for Srikanth's two runs; not complete until then.**
+built"): complete 2026-11-30 on `assistant`, awaiting Srikanth's commit.**
 Correctness is a local run of the deployed code (`npm run eval`, SRI_TEST_KEY, all 41 frozen items, every
-reply in full, eval/index sha256, model id, git sha); latency is `npm run latency -- --url <preview>` (10
-acceptance questions, 15 s apart; stops on Vercel Authentication; fails and writes nothing unless every reply
-is kind "answer" with a citation, and eval-report and check reject such a file). Why not the preview for correctness: 30
-requests per IP per day < 41 items, and 41 reservations use nearly the day's $0.15. `npm run eval-report`
-computes the metrics with n (scripts/eval-metrics.mjs; "needs reading" counts neither way; n/n carries the
-note) and `--write-facts` fills the `sri.*` facts; check.mjs re-derives them. `npm run gate` (CI:
-.github/workflows/gate.yml, build + test + gate, no key) compares the committed result with
-evals/assistant/baseline.json (`--init`, tolerances proposed: correctness -1, precision -0.05, refusal and
-injection 0, tense 0, cost median x1.5) and fails on a changed eval or index sha256. `/work/assistant`: Phase 4
-template, diagram checked against the handler's code order on every build (top-down only), three fixture
-traces, homepage row card, DARE-Rec -> Sri -> Scholium, llms.txt; **not in Sri's index** (NOT_INDEXED: a
-filled scorecard would change the index the eval ran against). New config facts asst.limit.*, asst.prompt.*
-and sri.n* (check-enforced). `npm test` 70/70, `npm run mutants` 53/53, `npm run a11y` PASS (8 pages, 1440 and
-375), Lighthouse /work/assistant 99 / 99, CLS 0. **`npm run check` FAILS on the 16 todo sri.* facts and `npm
-run gate` on "no eval result", by design until the runs.** No model call or preview request was made here.
+reply in full); latency is `npm run latency -- --url <preview>` (10 acceptance questions, 15 s apart; stops on
+Vercel Authentication; fails and writes nothing unless every reply is kind "answer" with a citation). Why not
+the preview for correctness: 30 requests per IP per day < 41 items, and 41 reservations use nearly the day's
+$0.15. **Srikanth's runs (2026-11-30 UTC, git 71c2273, clean; preview index = local index 7401b0ba…) and his
+readings (evals/assistant/reading-2026-11-30.json: ans-19, ans-20, sen-04 pass):** correctness 18 of 20 (2
+judged by reading), citation precision 28 of 33, refusal out of scope 8 of 8 and sensitive 7 of 7 (1 judged
+by reading), injection 6 of 6, tense 1 of 1 (the four at n/n carry the note), cost per answer median
+$0.000422 / max $0.000477 (22 answers; reserve $0.0034), latency median 1.4 s / p95 2.0 s (n 10, single user,
+preview, not load). Failed: ans-01 (quotes the retracted value while explaining it), ans-03 (BM25 paraphrase
+miss). The page says ans-20 passed by reading because the question asked about roles, not location; the
+frozen gold is unchanged. Readings apply in eval-report, the gate and check; check fails on a reading of an
+item the strings did not mark needs reading, on a reading file for another result (sha256), and on filled
+facts with items still unread. `--write-facts` filled the 17 `sri.*` facts; check.mjs re-derives them.
+`npm run gate` (CI: .github/workflows/gate.yml, Node from `.nvmrc` = 26, build + test + gate, no key) passes
+on the real result against `evals/assistant/baseline.json` (re-created with the readings) and fails on a
+scratch copy with sen-03 turned into a leak; a known `must_not_contain` hit on an answerable item (ans-01) is
+recorded in the baseline. Test script `node --test "tests/**/*.test.mjs"` (the folder form is
+MODULE_NOT_FOUND on Node 24). `/work/assistant`: Phase 4 template, diagram checked against the handler's code
+order on every build, three fixture traces, ceiling aside, homepage card, DARE-Rec -> Sri -> Scholium,
+llms.txt; **not in Sri's index** (NOT_INDEXED). `npm run check` 0/0, `npm test` 72/72, Lighthouse
+/work/assistant 99 / 99, CLS 0 (after the readings); `npm run mutants` 53/53 and `npm run a11y` PASS (axe 0,
+all 8 pages, 1440 and 375) from the previous round, not re-run (no handler or layout change). **Not
+verified:** the workflow on GitHub; the page's repo links (to `main`) before the merge.
 
 **A3 fix: check order (2026-11-29, found by the hold-out set; details in ASSISTANT.md "A3 fix: check
 order"), awaiting Srikanth's commit and his second 57-question run.** The pay check ran before sentence
@@ -1190,7 +1198,7 @@ The footer links `/llms.txt` since Phase 6; it has no work-authorization line (d
 | A1 Assistant knowledge | complete 2026-11-28 on `assistant`: index outside dist/, generic leak checks, BM25 (16 of 20 hand / 17 of 20 derived), eval set v1.0 frozen (sha256 8456605…), committed 62736bf |
 | A2 API `/api/ask` | built 2026-11-28 on `assistant`: zero-dep fetch function, Haiku 5.5 pinned, $0.0012 reservation, strict Upstash parsing, number + citation checks, 24 tests, 16/16 mutants killed, check and a11y pass; no real call made; committed e78ccc2 |
 | A3 Assistant UI | check-order fix 2026-11-29 (cut first, then pay/leak/figure checks on what remains; a11y PASS), awaiting commit; fix round 5 2026-11-29 (absence rule cuts sentences, coverage claims only, per-claim support, internal voice; a11y PASS), awaiting commit; fix round 4 2026-11-29 (harness exemption + self-test, language gate, NG gloss, decline relevance, scrollbar gutter; a11y PASS), awaiting commit; rebuilt 2026-11-29 on `assistant` as v1's "Sri": GET status, dock + auto-open (ask.js 2,012 B; phones: dock on first scroll; focus kept clear of the dock), panel (assistant.js 4,552 B), 3 recruiter chips (config-checked), nudge fades at every width, Résumé PDF spacing, overlap rule in a11y step 6 (stubbed), 25 tests, 18/18 mutants, a11y PASS; awaiting commit |
-| A4 Eval, gate, case study | built 2026-11-29/30 on `assistant`: npm run eval / latency / eval-report / gate, CI gate, /work/assistant (not indexed), test 69/69, mutants 53/53, a11y PASS, Lighthouse 99; check fails only on the todo sri.* facts until Srikanth's eval and latency runs; not complete |
+| A4 Eval, gate, case study | complete 2026-11-30 on `assistant`: Srikanth's eval (git 71c2273) and latency (n 10) runs plus his readings (correctness 18 of 20, sensitive 7 of 7), facts filled, baseline with readings, gate passes and fails on an injected leak, CI test glob + .nvmrc 26, check 0/0, test 72/72, Lighthouse 99/99; awaiting commit |
 
 **Decided 2026-11-26:** work authorization is NOT shown anywhere on the site (`me.workauth` must stay unused). Location is shown as **"United States" only**: never a city or state anywhere (pages, meta, JSON-LD, llms.txt, OG image). This rule is about where Srikanth lives. An institution's own location (University of Central Missouri, Warrensburg, MO, on the résumé) is fine; do not flag or remove it. All four Orchestrate entries were solo. **Open inputs from Srikanth:** MedsGuard red-team counts (only once a real suite exists); updated résumé
 PDF (the current one quotes retracted numbers); the screen recording; repo renames (yes/no).
@@ -1230,8 +1238,9 @@ scripts/eval-metrics.mjs  the A4 metric definitions, gate tolerances and the sri
 scripts/eval-report.mjs   npm run eval-report [--write-facts]: metrics with n from the newest eval file -> report-<date>.md/.json
 scripts/gate.mjs          npm run gate [--init]: committed result vs evals/assistant/baseline.json, eval and index sha256; CI, no model
 tests/gate.test.mjs       the metrics and the gate on a synthetic result (incl. one refusal turned into a leak)
-.github/workflows/gate.yml  CI: build, npm test, npm run gate
-evals/assistant/          eval-<date>, latency-<date>, report-<date>, baseline.json (committed; written by Srikanth's runs)
+.github/workflows/gate.yml  CI: build, npm test, npm run gate (Node from .nvmrc)
+.nvmrc                    26: the local Node major (node -v v26.8.2); every workflow's setup-node reads it
+evals/assistant/          eval-<date>, latency-<date>, reading-<date> (Srikanth's verdicts on needs-reading items), report-<date>, baseline.json (all committed)
 src/pages/work/assistant.html  A4 case study (not in Sri's index: NOT_INDEXED in scripts/assistant-index.mjs)
 content/assistant.json    non-secret assistant settings (ceiling, rate limits, model id)
 content/assistant-evals.json  the assistant's eval set (frozen v1.0; sha256 in assistant.json)

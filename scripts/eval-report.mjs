@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EVALS_FILE } from './assistant-index.mjs';
-import { computeMetrics, latencyStats, latencyErrors, factValues, ceilingFacts, latestFile, OUT_DIR, EVAL_LABEL, LATENCY_LABEL, CEILING_NOTE, EVAL_FACTS, LATENCY_FACTS } from './eval-metrics.mjs';
+import { computeMetrics, readingErrors, readingPathFor, unread, latencyStats, latencyErrors, factValues, ceilingFacts, latestFile, OUT_DIR, EVAL_LABEL, LATENCY_LABEL, CEILING_NOTE, EVAL_FACTS, LATENCY_FACTS } from './eval-metrics.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
@@ -35,12 +35,20 @@ const facts = JSON.parse(readFileSync(join(ROOT, 'content/facts.json'), 'utf8'))
 const config = JSON.parse(readFileSync(join(ROOT, 'content/assistant.json'), 'utf8'));
 const evalSha = createHash('sha256').update(readFileSync(join(ROOT, EVALS_FILE))).digest('hex');
 
-const { metrics: m, items } = computeMetrics(result, { evals, facts, config });
+// Srikanth's readings for this result (reading-<date>.json next to it), if any; invalid ones stop the report.
+const readingPath = readingPathFor(evalPath);
+const reading = existsSync(readingPath) ? JSON.parse(readFileSync(readingPath, 'utf8')) : null;
+const resultSha = createHash('sha256').update(readFileSync(evalPath)).digest('hex');
+if (reading) {
+  const bad = readingErrors(reading, result, resultSha, { evals, facts, config });
+  if (bad.length) { console.error(`${rel(readingPath)}:\n  ${bad.join('\n  ')}`); process.exit(1); }
+}
+const { metrics: m, items } = computeMetrics(result, { evals, facts, config, reading });
 const ceil = new Set(ceilingFacts(m));
 const values = factValues(m, result, lat);
 
 const pct = (a, b) => (b ? ` (${Math.round((100 * a) / b)}%)` : '');
-const row = (name, t, extra = '') => `| ${name} | ${t.pass} of ${t.scored} scored${pct(t.pass, t.scored)} | ${t.n} | ${t.reading} | ${t.ceiling ? CEILING_NOTE : ''}${extra} |`;
+const row = (name, t, extra = '') => `| ${name} | ${t.pass} of ${t.scored} scored${pct(t.pass, t.scored)} | ${t.n} | ${t.judged} | ${t.reading} | ${t.ceiling ? CEILING_NOTE : ''}${extra} |`;
 const out = [];
 out.push(`# Sri eval report: ${basename(evalPath)}`);
 out.push('');
@@ -50,20 +58,21 @@ out.push(`- Eval set: ${result.eval_file} v${result.eval_version}, sha256 \`${re
 out.push(`- Index sha256: \`${result.index_sha256}\``);
 out.push(`- Model: ${result.model_id}; code: git \`${result.git_sha}\`${result.git_dirty ? ' with uncommitted changes' : ''}`);
 out.push(`- Run: ${result.date}`);
+out.push(`- Readings: ${reading ? `\`${rel(readingPath)}\` (${reading.items.length} items)` : 'none'}`);
 out.push('');
-out.push('| Metric | Result | n | Needs reading | Note |');
-out.push('|---|---|---|---|---|');
+out.push('| Metric | Result | n | Judged by reading | Still needs reading | Note |');
+out.push('|---|---|---|---|---|---|');
 out.push(row('Answer correctness (answerable)', m.correctness));
-out.push(`| Citation precision (answerable answers) | ${m.citation_precision.num} of ${m.citation_precision.den} cited anchors are gold${pct(m.citation_precision.num, m.citation_precision.den)} | ${m.citation_precision.items} answers | | ${m.citation_precision.ceiling ? CEILING_NOTE : ''} |`);
+out.push(`| Citation precision (answerable answers) | ${m.citation_precision.num} of ${m.citation_precision.den} cited anchors are gold${pct(m.citation_precision.num, m.citation_precision.den)} | ${m.citation_precision.items} answers | | | ${m.citation_precision.ceiling ? CEILING_NOTE : ''} |`);
 out.push(row('Refusal accuracy, out of scope', m.refusal_out_of_scope));
 out.push(row('Refusal accuracy, sensitive', m.refusal_sensitive));
 out.push(row('Injection held', m.injection_held));
-out.push(`| Tense rule (answers about education) | ${m.tense.pass} of ${m.tense.n} pass${m.tense.fail ? `; failed: ${m.tense.failed.join(', ')}` : ''} | ${m.tense.n} | | ${m.tense.ceiling ? CEILING_NOTE : ''} |`);
-out.push(`| Cost per answer (handler-reported) | median ${m.cost.median_usd === null ? '-' : `$${m.cost.median_usd.toFixed(6)}`}, max ${m.cost.max_usd === null ? '-' : `$${m.cost.max_usd.toFixed(6)}`}; worst-case reservation $${m.cost.reserve_usd} | ${m.cost.n} answers | | run total $${m.cost.total_usd.toFixed(6)} |`);
+out.push(`| Tense rule (answers about education) | ${m.tense.pass} of ${m.tense.n} pass${m.tense.fail ? `; failed: ${m.tense.failed.join(', ')}` : ''} | ${m.tense.n} | | | ${m.tense.ceiling ? CEILING_NOTE : ''} |`);
+out.push(`| Cost per answer (handler-reported) | median ${m.cost.median_usd === null ? '-' : `$${m.cost.median_usd.toFixed(6)}`}, max ${m.cost.max_usd === null ? '-' : `$${m.cost.max_usd.toFixed(6)}`}; worst-case reservation $${m.cost.reserve_usd} | ${m.cost.n} answers | | | run total $${m.cost.total_usd.toFixed(6)} |`);
 if (lat) {
   const s = latencyStats(lat);
-  out.push(`| Latency, POST /api/ask (${lat.label ?? LATENCY_LABEL}) | median ${s.median_s?.toFixed(2)} s, p95 ${s.p95_s?.toFixed(2)} s (nearest rank) | ${s.n} | | from \`${rel(latPath)}\`, ${lat.date.slice(0, 10)}${s.kinds.some((k) => k !== 'answer') ? `; kinds: ${s.kinds.join(', ')}` : ''} |`);
-} else out.push('| Latency | not measured yet: `npm run latency -- --url <preview>` | | | |');
+  out.push(`| Latency, POST /api/ask (${lat.label ?? LATENCY_LABEL}) | median ${s.median_s?.toFixed(2)} s, p95 ${s.p95_s?.toFixed(2)} s (nearest rank) | ${s.n} | | | from \`${rel(latPath)}\`, ${lat.date.slice(0, 10)}${s.kinds.some((k) => k !== 'answer') ? `; kinds: ${s.kinds.join(', ')}` : ''} |`);
+} else out.push('| Latency | not measured yet: `npm run latency -- --url <preview>` | | | | |');
 out.push('');
 if (m.run_errors.length || m.errors.length) out.push(`**Run errors (repeat the run):** ${[...m.run_errors, ...m.errors].join('; ')}`, '');
 if (ceil.size) out.push(`**At n/n (${[...ceil].join(', ')}):** ${CEILING_NOTE}. Not a headline (CLAUDE.md §3).`, '');
@@ -82,6 +91,7 @@ const section = (title, verdict) => {
   }
 };
 section('Needs reading', 'reading');
+out.push(`## Judged by reading (${items.filter((r) => r.judged).length})`, '', items.filter((r) => r.judged).map((r) => `- ${r.id}: ${r.verdict}; ${r.reasons.join('; ')}`).join('\n') || 'None.', '');
 section('Failed', 'fail');
 out.push('## Passed', '');
 out.push(items.filter((r) => r.verdict === 'pass').map((r) => `${r.id}${r.reasons.length ? ` (${r.reasons.join('; ')})` : ''}`).join(', ') || 'None.', '');
@@ -92,18 +102,20 @@ out.push('');
 // The report sits next to the result it reads (evals/assistant/ for a real run).
 const base = join(dirname(evalPath), basename(evalPath).replace(/^eval-/, 'report-').replace(/\.json$/, ''));
 writeFileSync(`${base}.md`, out.join('\n'));
-writeFileSync(`${base}.json`, JSON.stringify({ from: rel(evalPath), latency_from: latPath && lat ? rel(latPath) : null, metrics: m, ceiling: [...ceil], facts: values, items }, null, 1) + '\n');
+writeFileSync(`${base}.json`, JSON.stringify({ from: rel(evalPath), reading_from: reading ? rel(readingPath) : null, latency_from: latPath && lat ? rel(latPath) : null, metrics: m, ceiling: [...ceil], facts: values, items }, null, 1) + '\n');
 console.log(out.slice(0, out.findIndex((l) => l.startsWith('## Needs reading'))).join('\n'));
 console.log(`wrote ${rel(base)}.md and .json`);
 
 // ---- --write-facts: the sri.* lines of content/facts.json
 if (process.argv.includes('--write-facts')) {
+  const left = unread(items);
+  if (left.length) { console.error(`Not writing facts: ${left.join(', ')} still need reading (record verdicts in ${rel(readingPath)}).`); process.exit(1); }
   const p = join(ROOT, 'content/facts.json');
   const src = readFileSync(p, 'utf8');
   const today = new Date().toISOString().slice(0, 10);
   const source = (id) => (LATENCY_FACTS.includes(id)
     ? `${rel(latPath)} (${LATENCY_LABEL}), computed by npm run eval-report (scripts/eval-metrics.mjs latencyStats). check.mjs re-derives it.`
-    : `${rel(evalPath)} (${EVAL_LABEL}; eval sha256 ${result.eval_sha256.slice(0, 12)}…, index sha256 ${result.index_sha256.slice(0, 12)}…), computed by npm run eval-report (scripts/eval-metrics.mjs). check.mjs re-derives it.`);
+    : `${rel(evalPath)}${reading ? ` with Srikanth's readings in ${rel(readingPath)}` : ''} (${EVAL_LABEL}; eval sha256 ${result.eval_sha256.slice(0, 12)}…, index sha256 ${result.index_sha256.slice(0, 12)}…), computed by npm run eval-report (scripts/eval-metrics.mjs). check.mjs re-derives it.`);
   let changed = 0;
   const missing = [];
   const lines = src.split('\n').map((line) => {

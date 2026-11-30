@@ -9,7 +9,7 @@ import { validateTraces, nodeDetailErrors, diagramData, codeOrderErrors } from '
 import { buildIndex, evalErrors, leaks, INDEX_FILE, EVALS_FILE, CONTACT, NOT_INDEXED } from './assistant-index.mjs';
 import { createHash } from 'node:crypto';
 import { worstCaseNano, worstPromptBytes } from '../api/_lib/assistant.mjs';
-import { computeMetrics, factValues, ceilingFacts, latencyErrors, latestFile, EVAL_FACTS, LATENCY_FACTS, OUT_DIR, CEILING_NOTE, STRATUM_N } from './eval-metrics.mjs';
+import { computeMetrics, readingErrors, readingPathFor, unread, factValues, ceilingFacts, latencyErrors, latestFile, EVAL_FACTS, LATENCY_FACTS, OUT_DIR, CEILING_NOTE, STRATUM_N } from './eval-metrics.mjs';
 import { createBm25 } from './bm25.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -593,7 +593,14 @@ const sriChips = []; // A3: '"Flagship project?" /#scholium @1', ...
         const result = JSON.parse(readFileSync(evalPath, 'utf8'));
         const lat = latPath ? JSON.parse(readFileSync(latPath, 'utf8')) : null;
         for (const e of lat ? latencyErrors(lat) : []) err(posix(relative(ROOT, latPath)), `not a latency measurement of answers: ${e}`);
-        const { metrics } = computeMetrics(result, { evals: evalsJ, facts, config: cfg });
+        // Srikanth's readings for this result: every entry must name a needs-reading item of it.
+        const rp = readingPathFor(evalPath);
+        const reading = existsSync(rp) ? JSON.parse(readFileSync(rp, 'utf8')) : null;
+        const rErr = reading ? readingErrors(reading, result, createHash('sha256').update(readFileSync(evalPath)).digest('hex'), { evals: evalsJ, facts, config: cfg }) : [];
+        for (const e of rErr) err(posix(relative(ROOT, rp)), e);
+        const { metrics, items } = computeMetrics(result, { evals: evalsJ, facts, config: cfg, reading: rErr.length ? null : reading });
+        const left = unread(items);
+        if (left.length && EVAL_FACTS.some((id) => facts[id]?.status === 'verified')) err('content/facts.json', `the sri.* facts are filled but ${left.join(', ')} still need reading (verdicts go in ${posix(relative(ROOT, rp))})`);
         want = factValues(metrics, result, lat);
         ceil = ceilingFacts(metrics);
         assistantSummary.push(`eval ${posix(relative(ROOT, evalPath))}${latPath ? `, latency ${posix(relative(ROOT, latPath))}` : ''}${ceil.length ? `; at n/n: ${ceil.join(', ')}` : ''}`);
