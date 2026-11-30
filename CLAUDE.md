@@ -115,6 +115,28 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 
 ## 6. Status — update at the end of every phase
 
+**A3 fix: check order (2026-11-29, found by the hold-out set; details in ASSISTANT.md "A3 fix: check
+order"), awaiting Srikanth's commit and his second 57-question run.** The pay check ran before sentence
+cutting, so "salary" in a sentence about to be cut refused a correct reply. `checkReply` now: cut internal
+voice; cut unsupported absence sentences and absence/pointer sentences about the declined topic; then pay,
+leaks, links, work authorization, banned words and the number check (moved into `checkReply`) on what
+remains only; then the not-found fallback. Pay also matches bare "pay"/"paid", "$120k" / "a year" /
+"per hour" figures and "he/his … expects/expectation"; a plain dollar figure (Scholium's billed total)
+and "expected" are not pay. No prompt text. The hold-out set was not read. `npm test` 60/60, `npm run
+mutants` 53/53, `npm run check` 0/0, `npm run a11y` **PASS** (axe 0, all 7 pages, 1440 and 375). Harness
+NOT run here.
+
+**A3 fix round 5 (2026-11-29, from the round-4 review; details in ASSISTANT.md "A3 fix round 5"),
+awaiting Srikanth's commit and his harness run.** Absence rule, code only (no prompt text; largest prompt
+14,987 of 15,000, index sha256 unchanged): matches only claims about the site's coverage (site / page /
+case study / "I" as subject, coverage verb negated; "no step is produced", "it does not retry" never
+match; "it" is no longer a subject); cuts the sentence, not the answer, declined or not (not-found only
+when nothing sharing a word with a cited chunk is left); support checked per claim against the cited
+chunks' own sentences ("scored by HackerRank", "claims no", "is unknown" added); internal-voice sentences
+cut. Round 4's raw replies: B10 and B16 kept whole, B17 minus its last sentence; B9 also loses its "I
+couldn't find" opener. `npm test` 57/57, `npm run mutants` 49/49, `npm run check` 0/0, `npm run a11y`
+**PASS** (axe 0, all 7 pages, 1440 and 375). Harness NOT run here.
+
 **A3 fix round 4 (2026-11-29, from the round-3 review; details in ASSISTANT.md "A3 fix round 4"),
 awaiting Srikanth's commit and his harness run.** No prompt text added (largest prompt 14,987 of 15,000,
 index sha256 `a28df67e…633e1`, both unchanged). Harness: "prompt text repeated" exempts Sri's fixed
@@ -1148,7 +1170,7 @@ The footer links `/llms.txt` since Phase 6; it has no work-authorization line (d
 | D4 Looping motion | built 2026-11-28 on `dynamic`: dot along the default run, Pause/Play, a11y step 5, Lighthouse 99/97, awaiting commit; MedsGuard now left to right at >= 1200px (channel ports), awaiting commit |
 | A1 Assistant knowledge | complete 2026-11-28 on `assistant`: index outside dist/, generic leak checks, BM25 (16 of 20 hand / 17 of 20 derived), eval set v1.0 frozen (sha256 8456605…), committed 62736bf |
 | A2 API `/api/ask` | built 2026-11-28 on `assistant`: zero-dep fetch function, Haiku 5.5 pinned, $0.0012 reservation, strict Upstash parsing, number + citation checks, 24 tests, 16/16 mutants killed, check and a11y pass; no real call made; committed e78ccc2 |
-| A3 Assistant UI | fix round 4 2026-11-29 (harness exemption + self-test, language gate, NG gloss, decline relevance, scrollbar gutter; a11y PASS), awaiting commit; rebuilt 2026-11-29 on `assistant` as v1's "Sri": GET status, dock + auto-open (ask.js 2,012 B; phones: dock on first scroll; focus kept clear of the dock), panel (assistant.js 4,552 B), 3 recruiter chips (config-checked), nudge fades at every width, Résumé PDF spacing, overlap rule in a11y step 6 (stubbed), 25 tests, 18/18 mutants, a11y PASS; awaiting commit |
+| A3 Assistant UI | check-order fix 2026-11-29 (cut first, then pay/leak/figure checks on what remains; a11y PASS), awaiting commit; fix round 5 2026-11-29 (absence rule cuts sentences, coverage claims only, per-claim support, internal voice; a11y PASS), awaiting commit; fix round 4 2026-11-29 (harness exemption + self-test, language gate, NG gloss, decline relevance, scrollbar gutter; a11y PASS), awaiting commit; rebuilt 2026-11-29 on `assistant` as v1's "Sri": GET status, dock + auto-open (ask.js 2,012 B; phones: dock on first scroll; focus kept clear of the dock), panel (assistant.js 4,552 B), 3 recruiter chips (config-checked), nudge fades at every width, Résumé PDF spacing, overlap rule in a11y step 6 (stubbed), 25 tests, 18/18 mutants, a11y PASS; awaiting commit |
 
 **Decided 2026-11-26:** work authorization is NOT shown anywhere on the site (`me.workauth` must stay unused). Location is shown as **"United States" only**: never a city or state anywhere (pages, meta, JSON-LD, llms.txt, OG image). This rule is about where Srikanth lives. An institution's own location (University of Central Missouri, Warrensburg, MO, on the résumé) is fine; do not flag or remove it. All four Orchestrate entries were solo. **Open inputs from Srikanth:** MedsGuard red-team counts (only once a real suite exists); updated résumé
 PDF (the current one quotes retracted numbers); the screen recording; repo renames (yes/no).

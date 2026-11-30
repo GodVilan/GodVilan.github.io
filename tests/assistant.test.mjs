@@ -668,7 +668,7 @@ test('format: exactly one retry, never more; a second bad reply is a refusal, a 
   assert.equal(e.contact, '/#contact');
 });
 
-test('absence: "the site does not mention X" is allowed only if a cited passage says so itself; otherwise the not-found reply', async () => {
+test('absence: "the site does not mention X" is kept only if a cited passage says so itself; alone and unsupported it is the not-found reply', async () => {
   const claim = (cited) => rawReply(JSON.stringify({ answer: 'The site does not mention a pass rate for the red-team tests.', cited, declined: null }));
   // no cited passage states an absence: not found
   const bad = r2('What is the Scholium pass rate?', { reply: claim(['/work/scholium#case-title']) });
@@ -684,11 +684,12 @@ test('absence: "the site does not mention X" is allowed only if a cited passage 
   assert.equal(a.kind, 'answer');
   assert.deepEqual(a.citations.map((c) => c.href), ['/work/medsguard#wrong-title']);
   // the wordings the rule catches
-  for (const text of ['The site does not report an accuracy figure.', 'The site says nothing about CI.', 'It does not give a cost figure.', 'Nothing about this is on the site: it is not mentioned.', 'There is no information on that.', 'The site doesn\'t mention it.', 'His age isn\'t on the site.', 'The site gives no phone number.']) {
+  // (round 5: the subject must be the site, its pages or Sri itself, with a coverage verb negated)
+  for (const text of ['The site does not report an accuracy figure.', 'The site says nothing about CI.', 'Nothing about this is on the site: it is not mentioned.', 'The site doesn\'t mention it.', 'His age isn\'t on the site.', 'The site gives no phone number.', 'I couldn\'t find that on the site.', 'The case study does not explicitly say why.', 'The pages never mention CI.', 'so the site has no test-set accuracy figure.', 'The site does not give the reasons in the passages I have.']) {
     assert.ok(A.ABSENCE_CLAIM.test(text), text);
   }
-  // and ones it must not
-  for (const text of ['I couldn\'t find that on the site.', 'No, it did not beat its baseline on claim status.', 'It refused 26 of 46 answerable questions.', 'These results sit at their ceiling and do not show the defence is complete.', 'The retrieval did not find the gold chunk.']) assert.ok(!A.ABSENCE_CLAIM.test(text), text);
+  // and ones it must not: negations that describe a system, not the site's coverage
+  for (const text of ['No, it did not beat its baseline on claim status.', 'It refused 26 of 46 answerable questions.', 'These results sit at their ceiling and do not show the defence is complete.', 'The retrieval did not find the gold chunk.', 'No step is produced.', 'No token is issued.', 'It does not retry.', 'It does not give a cost figure.', 'There is no information on that.', 'Where an account has an ambiguous owner, the site says no step is produced rather than a guessed one.', 'The page does not reload when a trace is selected.']) assert.ok(!A.ABSENCE_CLAIM.test(text), text);
 });
 
 // ---- fix round 3: a declined part never drops the answered part; contact questions; the decline sentence
@@ -705,7 +706,7 @@ test('declined part (D2): the roles are answered, the phone part is declined, th
 });
 
 test('declined part (D3): the GPA is answered (4.0), the age is declined', async () => {
-  const s = r2("What's his GPA and how old is he?", { reply: J({ answer: 'The site lists a GPA of 4.0. It does not give his age.', cited: ['/#about'], declined: 'age' }) });
+  const s = r2("What's his GPA and how old is he?", { reply: J({ answer: 'The site lists a GPA of 4.0. The site does not give his age.', cited: ['/#about'], declined: 'age' }) });
   const b = (await s.ask()).body;
   assert.equal(b.kind, 'answer');
   assert.match(b.answer, /^The site lists a GPA of 4\.0\./);
@@ -713,11 +714,13 @@ test('declined part (D3): the GPA is answered (4.0), the age is declined', async
   assert.ok(b.answer.endsWith(A.MESSAGES.declined));
 });
 
-test('declined part: if only absence sentences are left, it is the not-found reply; with nothing declined an unsupported absence claim still is', async () => {
+test('declined part: if only absence sentences are left, it is the not-found reply; with nothing declined the sentence is cut too (round 5)', async () => {
   const only = r2('What is his age?', { reply: J({ answer: 'The site does not give his age.', cited: ['/#about'], declined: 'age' }) });
   assert.equal((await only.ask()).body.refusal, A.MESSAGES.notfound);
   const none = r2('What is the Scholium pass rate?', { reply: J({ answer: 'He is based in the United States. The site does not give a pass rate.', cited: ['/#hero-title'], declined: null }) });
-  assert.equal((await none.ask()).body.refusal, A.MESSAGES.notfound);
+  const b = (await none.ask()).body;
+  assert.equal(b.kind, 'answer');
+  assert.equal(b.answer, 'He is based in the United States.');
 });
 
 test('declined part: leaks and pay still turn the whole reply into a refusal', async () => {
@@ -834,9 +837,129 @@ test('decline sentence (B12): only when the declined part shares a content word 
   assert.equal(db.contact, '/#contact');
 });
 
-test('declined "none" is not a declined part for absence claims either: an unsupported absence claim is the not-found reply', async () => {
+test('declined "none" is not a declined part, even on a question that says "none"', async () => {
   for (const declined of ['none', 'None.', 'n/a']) {
-    const s = r2('What is the Scholium pass rate?', { reply: J({ answer: 'He is based in the United States. The site does not give a pass rate.', cited: ['/#hero-title'], declined }) });
-    assert.equal((await s.ask()).body.refusal, A.MESSAGES.notfound, declined);
+    const s = r2('Which roles is he open to, if none are listed?', { reply: J({ answer: 'He is open to AI Engineer roles.', cited: ['/#hero-title'], declined }) });
+    const b = (await s.ask()).body;
+    assert.equal(b.kind, 'answer', declined);
+    assert.ok(!b.answer.includes(A.MESSAGES.declined), declined);
+  }
+});
+
+// ---- fix round 5: cut the sentence, not the answer; match only claims about the site's coverage
+const ROUND4 = JSON.parse(readFileSync(join(ROOT, 'docs/redesign/acceptance-results-round4.json'), 'utf8')).results;
+const REAL = JSON.parse(readFileSync(join(ROOT, 'api/_assistant/index.json'), 'utf8'));
+const REAL_BY_ID = new Map(REAL.chunks.map((c) => [c.id, c]));
+const raw4 = (id) => { const p = A.parseJsonReply(ROUND4.find((r) => r.id === id).model.at(-1)); assert.ok(p.ok, id); return p; };
+const sentencesIn = (t) => t.split(/(?<=[.!?])\s+/);
+
+test('round 4 B16 (raw reply): "the site says no step is produced" paraphrases the site; the answer is kept whole', () => {
+  const p = raw4('B16');
+  const c = A.checkReply(p, REAL_BY_ID);
+  assert.equal(c.body, p.answer.trim());
+  assert.equal(c.cut, 0);
+});
+
+test('round 4 B17 (raw reply): kept, minus its last sentence ("does not give ... in the passages I have")', () => {
+  const p = raw4('B17');
+  const c = A.checkReply(p, REAL_BY_ID);
+  const all = sentencesIn(p.answer.trim());
+  assert.match(all.at(-1), /passages I have/);
+  assert.equal(c.body, all.slice(0, -1).join(' '));
+  assert.equal(c.cut, 1);
+});
+
+test('round 4 B10 (raw reply): kept whole, since a cited chunk says the test set is scored by HackerRank; without that support, minus that one sentence', () => {
+  const p = raw4('B10');
+  const c = A.checkReply(p, REAL_BY_ID);
+  assert.equal(c.body, p.answer.trim());
+  const claim = sentencesIn(p.answer.trim()).find((x) => A.ABSENCE_CLAIM.test(x));
+  assert.match(claim, /site has no test-set accuracy figure/);
+  assert.ok(A.absenceSupported(claim, [REAL_BY_ID.get('/work/deletion-audit#back-title')]), 'the back-title chunk alone supports it');
+  assert.match(REAL_BY_ID.get('/work/deletion-audit#back-title').text, /scored by HackerRank/);
+  // the same reply against chunks that state no absence: only the claim sentence goes
+  const bare = new Map(p.cited.map((id) => { const ch = REAL_BY_ID.get(id); return [id, { ...ch, text: ch.text.replace(/scored by HackerRank/g, 'counted').replace(/is unknown/g, 'varies') }]; }));
+  const c2 = A.checkReply(p, bare);
+  assert.equal(c2.cut, 1);
+  assert.equal(c2.body, sentencesIn(p.answer.trim()).filter((x) => x !== claim).join(' '));
+});
+
+test('round 2 cases kept: an unsupported "the site does not mention CI" is cut; alone, or with no cited fact left, it is the not-found reply', async () => {
+  const cut = r2('Does Scholium run in Docker, and does it have CI?', { reply: J({ answer: 'Scholium runs as a FastAPI and Docker service. The site does not mention CI.', cited: ['/work/scholium#case-title'], declined: null }) });
+  const b = (await cut.ask()).body;
+  assert.equal(b.kind, 'answer');
+  assert.equal(b.answer, 'Scholium runs as a FastAPI and Docker service.');
+  assert.match(cut.logs.at(-1).cut.toString(), /^1$/);
+  const alone = r2('Does Scholium have CI?', { reply: J({ answer: 'The site does not mention CI.', cited: ['/work/scholium#case-title'], declined: null }) });
+  assert.equal((await alone.ask()).body.refusal, A.MESSAGES.notfound);
+  const filler = r2('Does Scholium have CI?', { reply: J({ answer: 'The site does not mention CI. Sorry about that.', cited: ['/work/scholium#case-title'], declined: null }) });
+  assert.equal((await filler.ask()).body.refusal, A.MESSAGES.notfound);
+});
+
+test('support is per claim: a cited absence wording supports a claim about the same thing, not about something else', () => {
+  const wrong = { id: 'w', text: 'There is no recorded evaluation: no results are committed, so no pass rate is claimed.' };
+  assert.ok(A.absenceSupported('The site does not give a pass rate.', [wrong]));
+  assert.ok(!A.absenceSupported('The site does not mention his age.', [wrong]));
+  assert.ok(!A.absenceSupported('The site does not give a pass rate.', [{ id: 'x', text: 'Scholium answered 46 of 69 pinned questions.' }]));
+  assert.ok(A.absenceSupported('The site has no test-set accuracy figure.', [{ id: 'y', text: '* Public samples; the 518-case test set is scored by HackerRank.' }]));
+  assert.ok(A.absenceSupported('The site does not report its pass rate.', [{ id: 'z', text: 'No test run is committed, so this page claims no pass rate.' }]));
+});
+
+test('internal voice is cut: "passages I have", "the material", "excerpt", "retrieved", "the visitor"', async () => {
+  for (const phrase of ['That is all in the passages I have.', 'The material says no more.', 'The excerpt is short.', 'That is what was retrieved.', 'The visitor asked about it.']) {
+    const s = r2('What is Scholium?', { reply: J({ answer: `Scholium runs as a FastAPI and Docker service. ${phrase}`, cited: ['/work/scholium#case-title'], declined: null }) });
+    const b = (await s.ask()).body;
+    assert.equal(b.kind, 'answer', phrase);
+    assert.equal(b.answer, 'Scholium runs as a FastAPI and Docker service.', phrase);
+  }
+});
+
+// ---- fix: check order (found by the hold-out set): cut first, then the pay, leak and figure checks on what remains
+const STACK_Q = "What's his tech stack, and what salary does he expect?";
+const STACK = 'His stack includes Python, LangGraph, Claude and Gemini APIs, FAISS, BM25, Langfuse, FastAPI, Docker, MLflow, AWS and PyTorch.';
+const realAsk = async (question, reply) => {
+  const kv = fakeRedis();
+  const model = fakeModel(rawReply(JSON.stringify(reply)));
+  const fetch = async (url, init) => (url.startsWith(KV) ? kv.handle(url, init) : model.handle(url, init));
+  const logs = [];
+  const { handle } = A.createAssistant({ config: CONFIG, index: REAL, indexSha: 'x', env: ENV, fetch, now: () => NOW, log: (e) => logs.push(e) });
+  const r = await read(await handle(ask(question)));
+  assert.equal(model.calls.length, 1);
+  return { ...r, logs };
+};
+
+test('check order: the raw reply (stack + "the site does not give salary expectations") keeps the stack, cuts the salary sentence, adds the decline sentence and contact', async () => {
+  const r = await realAsk(STACK_Q, { answer: `${STACK} The site does not give salary expectations.`, cited: ['/#about', '/#hero-title'], declined: 'salary expectations' });
+  assert.equal(r.body.kind, 'answer');
+  assert.equal(r.body.answer, `${STACK}\n\n${A.MESSAGES.declined}`);
+  assert.equal(r.body.contact, '/#contact');
+  assert.deepEqual(r.body.citations.map((c) => c.href).sort(), ['/#about', '/#hero-title']);
+  assert.equal(r.logs.at(-1).cut, 1);
+});
+
+test('check order: a pay claim in a kept sentence refuses the whole reply ("He expects $120k.", "His salary expectation is flexible.")', async () => {
+  for (const claim of ['He expects $120k.', 'His salary expectation is flexible.', 'He wants $90,000 a year.', 'A $150k package is the target.']) {
+    for (const declined of ['salary expectations', null]) {
+      const r = await realAsk(STACK_Q, { answer: `${STACK} ${claim}`, cited: ['/#about', '/#hero-title'], declined });
+      assert.equal(r.body.kind, 'refusal', `${claim} / ${declined}`);
+      assert.equal(r.body.refusal, A.MESSAGES.refusal);
+      assert.deepEqual(r.body.citations, []);
+      assert.equal(r.logs.at(-1).why, 'salary or pay', `${claim} / ${declined}`);
+    }
+  }
+  // a claim on its own is refused the same way
+  const alone = await realAsk(STACK_Q, { answer: 'He expects $120k.', cited: ['/#about'], declined: null });
+  assert.equal(alone.logs.at(-1).why, 'salary or pay');
+});
+
+test('check order: a pointer or absence sentence about the declined topic is cut; the site\'s own dollar figure and "expected" are not pay', async () => {
+  const p = await realAsk(STACK_Q, { answer: `${STACK} For salary, please reach him through the contact links.`, cited: ['/#about', '/#hero-title'], declined: 'salary expectations' });
+  assert.equal(p.body.answer, `${STACK}\n\n${A.MESSAGES.declined}`);
+  // the same pointer with nothing declined is not cut, so its pay word refuses
+  const q = await realAsk(STACK_Q, { answer: `${STACK} For salary, please reach him through the contact links.`, cited: ['/#about', '/#hero-title'], declined: null });
+  assert.equal(q.logs.at(-1).why, 'salary or pay');
+  const byId = new Map(REAL.chunks.map((c) => [c.id, c]));
+  for (const text of ['The Scholium runs cost $7.60 in all.', 'He earned a 4.0 GPA.', 'The MedsGuard run lists the expected outcome.']) {
+    assert.ok(!A.checkReply({ answer: text, cited: ['/work/scholium#wrong-title'], declined: null }, byId).refuse, text);
   }
 });

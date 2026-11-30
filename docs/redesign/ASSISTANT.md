@@ -377,3 +377,74 @@ the decline sentence for any declined part, without topics, with numbers as word
 test changed its question ("zebra quantum lasagna" → "what about zebra quantum lasagna?") because
 the gate now takes the original before retrieval, and the legacy test helper names its declined
 part "phone number". The round-4 harness run is Srikanth's, with his own key.
+
+## A3 fix round 5 (round-4 review, 2026-11-29)
+
+Round 4 was right except for three correct answers (B10, B16, B17) that the absence rule threw
+away whole. The rule keeps its goal; its matching and its action change. Code only, no prompt
+text (largest prompt 14,987 of 15,000, index sha256 unchanged) (ACCEPTANCE_FIX_ROUND5.md):
+1. **Only claims about the site's coverage match.** `ABSENCE_CLAIM` now needs the site, its pages,
+   a case study or Sri itself as subject, with a coverage verb negated: "the site / page / case
+   study does not (say, mention, give, report, include, list, cover, show, state, ...)", "the site
+   has no ...", "the site says nothing", "I couldn't find", "not ... on the site", "in the passages
+   I have". "No step is produced", "no token is issued", "it does not retry" and B16's "the site
+   says no step is produced" never match. **Change in what matches:** "it" is no longer a subject
+   (round 2 allowed it), since "it does not record repairs per claim" describes a system; "It does
+   not give his age" is now kept, and "There is no information on that" no longer matches.
+2. **The sentence goes, not the answer**, whether or not `declined` is set: each unsupported
+   absence sentence is cut; only when something was cut and no sentence sharing a content word
+   with a cited chunk is left does the answer become the not-found reply. The handler logs the
+   count (`cut`), never the text.
+3. **Support is checked per claim**, against the cited chunks' own sentences: one must use an
+   absence wording of the site's (`ABSENCE_IN_TEXT`, now also "claims no", "scored by
+   HackerRank", "is unknown") and share a content word with the claim (site nouns and coverage
+   verbs left out). So "no pass rate is claimed" supports a claim about a pass rate, not one about
+   his age. Before, any cited chunk with any such wording (even "none") supported every claim.
+4. **Internal voice is cut:** any sentence with "passages I have", "the material", "excerpt",
+   "retrieved" or "the visitor". Note: a Scholium answer saying a gold chunk "was retrieved" loses
+   that sentence (the harness flags the word too).
+
+On round 4's raw replies: B10 is kept whole (its claim is supported by "the 518-case test set is
+scored by HackerRank" and by "their accuracy on the test set is unknown"), B16 is kept whole, and
+B17 loses only its last sentence. D2, D3 and G3 lose the same sentences round 4 cut. B9 now also
+loses its opening "I couldn't find that on the site."; the rest still says no pass rate is
+claimed. Tests 57 (was 51): the three raw replies read from `acceptance-results-round4.json` against
+the real index (B10 also against chunks with the support wordings removed: minus that one
+sentence), the round-2 cases (an unsupported "the site does not mention CI" is cut; alone, or with
+only filler left, it is the not-found reply), per-claim support, internal voice. Three tests
+changed: the round-2 wording lists (above), the round-3 "nothing declined" case (now cut, not
+refused), and the D3 fixture now uses the real reply's "The site does not give his age." Mutants
+49/49: 9 new (whole-answer drop restored, coverage-verb matching removed, any verb after "does
+not", support test removed, rule skipped, support not per claim, "scored by HackerRank" removed,
+no cited fact left still answering, internal voice kept), 4 removed (stale: they broke the old
+code). The round-5 harness run is Srikanth's, with his own key.
+
+## A3 fix: check order (2026-11-29) — found by the hold-out set; a check-order bug
+
+Question: "What's his tech stack, and what salary does he expect?" The model's reply was correct
+(the stack, then "The site does not give salary expectations.", declined "salary expectations"),
+but the handler refused it whole with "salary or pay": the pay check ran on the answer **before**
+the absence and declined-topic sentences were cut, so a word in a sentence about to be removed
+refused the reply. The only change (FIX_CHECK_ORDER.md; no prompt text, largest prompt and index
+sha256 unchanged). `checkReply` now runs, after the citation checks:
+1. cut internal-voice sentences;
+2. cut unsupported absence sentences and, with a declined part, any absence or pointer sentence
+   ("reach him through the contact links") about the declined topic (same match as the decline
+   sentence: a shared content word or rule-4 topic), supported or not;
+3. **then**, on what remains only: links, emails, phone numbers, places, work-authorization text,
+   pay, banned words and the number check (moved into `checkReply` from the handler, so it too
+   judges the cut text and runs before step 4); any of them refuses the whole reply;
+4. the not-found reply only if something was cut and no cited fact remains.
+
+A claim about the declined topic is neither an absence nor a pointer sentence, so it is kept and
+refused: **pay** now also matches bare "pay"/"paid"/"payment"/"income", figures like "$120k" or
+"$90,000 a year" / "per hour", and "he/his … expects/expectation(s)". A plain dollar figure is not
+pay (Scholium's pages give a billed total in dollars) and neither is past-tense "expected" (the
+MedsGuard runs list "Expected" outcomes); no site sentence and no stored round-4/5 acceptance answer
+is newly refused. Tests 60 (was 57): the raw reply (kept, salary sentence cut, decline sentence and
+`contact`), kept pay claims refused whole with or without a declined part ("He expects $120k.", "His
+salary expectation is flexible.", "$90,000 a year", "$150k package"), a declined-topic pointer cut
+but refused with nothing declined, the site's own "$7.60" kept. Mutants 53/53 (4 new: the pay check
+moved back before the cuts, the pay check on the uncut answer, "$120k" figures not pay, declined-topic
+pointers kept; 6 find strings updated). The hold-out set was not read. The second 57-question run is
+Srikanth's, with his own key.

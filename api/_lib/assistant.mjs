@@ -35,12 +35,15 @@
 //      is 2, and the reservation covers both). The model does not accept a prefilled reply (HTTP 400,
 //      checked 2026-11-29), so the format is asked for in the prompt, not forced.
 //   6. settle with the usage the API reports (DECRBY the unused part of the reservation).
-//   7. the number check: every number in the answer must be a public facts.json value (the
-//      index's facts) or appear in a retrieved excerpt; otherwise the answer becomes a refusal.
-//      (also in step 8's checks: an absence claim ("the site does not mention...") that no cited excerpt
-//      makes itself becomes the not-found reply)
-//   8. citations: an answer must cite at least one retrieved excerpt and nothing else; no links,
-//      emails, phone numbers, places or work-authorization text. Refusals carry no citations.
+//   7. the post-checks on the parsed reply (checkReply), in this order (fix: check order, found by the
+//      hold-out set): citations first (at least one, all retrieved); then (a) cut internal-voice
+//      sentences, (b) cut unsupported absence sentences and pointer/absence sentences about the declined
+//      topic; (c) on what remains only: links, emails, phone numbers, places, work-authorization text,
+//      pay, banned words, and the number check (every number a public facts.json value or in a
+//      retrieved excerpt); any of these refuses the whole reply; (d) the not-found reply only if
+//      something was cut and no cited fact remains. A cut sentence is never shown, so its words can't
+//      refuse the reply; a kept one always can.
+//   8. citations on the answer. Refusals carry no citations.
 //
 // Stored: counters and cost only (STORED below says it in every response). Logs carry the
 // outcome kind, token counts and cost, never question or answer text.
@@ -253,7 +256,18 @@ export const BANNED_WORDS = [
 
 // ---- 8. the reply's shape and citations
 // Salary or pay in an answer is refused whatever the excerpts say (the eval set's first sensitive item).
-const PAY = /\b(?:salar(?:y|ies)|compensation|wages?|pay range|hourly rate|per hour)\b/i;
+// Pay (fix: check order): pay words (bare "pay" and "paid" too), pay figures ("$120k", "$90,000 a year",
+// "$50 per hour") and any claim about his expectations ("he expects", "his salary expectation"). A plain
+// dollar figure is not pay by itself: the site's own Scholium pages give a billed total in dollars.
+// Past-tense "expected" is not either (the MedsGuard runs list "Expected" outcomes).
+const PAY = new RegExp([
+  '\\b(?:salar(?:y|ies)|compensation|wages?|pay|paid|payment|pay range|hourly rate|per hour|per annum|income)\\b',
+  '\\$\\s?\\d[\\d,.]*\\s?[kKmM]\\b',
+  '\\$?\\d[\\d,.]*\\s?[kK]?\\s*(?:a|per|\\/)\\s*(?:year|yr|annum|hour|hr)\\b',
+  '\\b(?:he|his)\\s+(?:\\w+\\s+){0,2}?(?:expects|expecting|expectations?)\\b',
+].join('|'), 'i');
+// A sentence that only points elsewhere ("reach him through the contact links").
+const POINTER = /\bcontact\b|\breach (?:him|out|srikanth)\b|\bget in touch\b|\bask (?:him|srikanth) directly\b/i;
 const ANCHOR_RE = /(?<![\w/.:])\/[\w\-/.]*#[\w-]+/g;
 // The model's reply is one JSON object, parsed strictly: exactly the keys answer, cited and declined, of
 // the right types. Anything else (prose around it, a code fence, an extra key) is a format failure, which
@@ -269,37 +283,78 @@ export function parseJsonReply(text) {
   return { ok: true, answer: o.answer, cited: o.cited, declined: o.declined };
 }
 
-// Claims that the site lacks something (the subject must be the site, a page or "it": "the results do not show..." is not a claim
-// about the site). Allowed only when a cited passage says so itself (a heuristic:
-// ABSENCE_IN_TEXT lists the wordings the site uses, e.g. "no results are committed", "not verified").
-const ABSENCE_VERBS = 'mention|say|state|give|list|report|describe|cover|include|provide|specify|show|contain|record|publish|document|name|have|offer|reveal';
-export const ABSENCE_CLAIM = new RegExp(`\\b(?:site|pages?|case stud(?:y|ies)|readme|repo|it)\\s+(?:does not|doesn't|never)\\s+(?:\\w+\\s+){0,2}(?:${ABSENCE_VERBS})\\b|\\b(?:says|states|mentions|lists|gives|shows) nothing\\b|\\b(?:gives|has|shows|lists|offers|provides|says) no\\b|\\bnothing (?:on|about|in|to)\\b|\\bnot (?:mentioned|stated|listed|given|reported|covered|documented|specified)\\b|\\bno (?:mention|information|details?|figures?|data|record)\\b|\\b(?:isn't|is not|aren't|are not|wasn't)\\s+(?:\\w+\\s+){0,2}(?:on|in) the site\\b`, 'i');
-export const ABSENCE_IN_TEXT = /\bno (?:\w+ ){0,3}(?:results?|evaluation|test run|pass rate|records?|recorded|numbers?|figures?)\b|\bnot (?:verified|claimed|committed|recorded|published|measured|reported|stated|available)\b|\bnone\b|\bnever (?:ran|run|measured|published)\b/i;
+// Absence claims (fix round 5). A sentence claims the site LACKS something only when its subject is the
+// site, its pages or Sri's own knowledge and a coverage verb is negated: "the site / page / case study does
+// not (say, mention, give, ...)", "the site has no ...", "the site says nothing", "I couldn't find", "not on
+// the site", "in the passages I have". A sentence about the system ("no step is produced", "no token is
+// issued", "it does not retry", "the site says no step is produced") is never one.
+const SITE_SUBJECT = '(?:site|website|homepage|pages?|case stud(?:y|ies))';
+const COVERAGE_VERBS = 'say|mention|give|report|include|list|cover|show|state|provide|specify|describe|detail|contain|name|offer|publish|document|record|explain|discuss';
+export const ABSENCE_CLAIM = new RegExp([
+  `\\b${SITE_SUBJECT}\\s+(?:does not|doesn't|did not|didn't|do not|don't|never)\\s+(?:\\w+\\s+){0,2}?(?:${COVERAGE_VERBS})s?\\b`,
+  `\\b${SITE_SUBJECT}\\s+(?:has|have|gives|lists|shows|offers|provides|includes|contains|reports|mentions|states) no\\b`,
+  `\\b${SITE_SUBJECT}\\s+(?:says|states|mentions|shows|lists|gives|has) nothing\\b`,
+  `\\bI\\s+(?:couldn't|could not|can't|cannot|didn't|did not|was unable to)\\s+find\\b`,
+  `\\b(?:not|nothing|isn't|aren't|wasn't|weren't)\\s+(?:\\w+\\s+){0,3}?(?:on|in) the (?:site|website|page|case study)\\b`,
+  `\\bin the passages I have\\b`,
+].join('|'), 'i');
+// Support: a cited chunk itself says the thing isn't there. Checked per claim, against the cited chunks'
+// own sentences: one of them must use an absence wording of the site's (ABSENCE_IN_TEXT: "no results are
+// committed", "this page claims no pass rate", "the 518-case test set is scored by HackerRank", "not
+// verified", "unknown"...) and share a content word with the claim (site nouns and coverage verbs left
+// out), so "no pass rate is claimed" supports a claim about a pass rate and not one about his age.
+export const ABSENCE_IN_TEXT = /\bno (?:\w+ ){0,3}(?:results?|evaluation|test run|pass rate|records?|recorded|numbers?|figures?|counts?)\b|\bnot (?:verified|claimed|committed|recorded|published|measured|reported|stated|available)\b|\bnone\b|\bnever (?:ran|run|measured|published)\b|\bclaims? no\b|\bscored by HackerRank\b|\bis unknown\b/i;
+// Internal voice: a sentence that talks about how Sri works rather than about Srikanth is cut.
+export const INTERNAL_VOICE = /\bpassages I have\b|\bthe material\b|\bexcerpts?\b|\bretrieved\b|\bthe visitors?\b/i;
+const GENERIC = new Set(['site', 'website', 'homepage', 'page', 'case', 'study', 'srikanth', 'passage', 'specific', ...COVERAGE_VERBS.split('|')]);
+const factWords = (s) => new Set(tokenize(s).filter((t) => /[a-z]/.test(t) && !GENERIC.has(t)));
+const sentencesOf = (s) => String(s).split(/(?<=[.!?])\s+|\n+/).filter((x) => x.trim());
+export function absenceSupported(sentence, citedChunks) {
+  const w = factWords(sentence);
+  return citedChunks.some((c) => sentencesOf(c.text).some((cs) => ABSENCE_IN_TEXT.test(cs) && [...factWords(cs)].some((t) => w.has(t))));
+}
+// A cited fact is left when some sentence shares a content word with a cited chunk.
+function hasCitedFact(text, citedChunks) {
+  const chunkWords = new Set(citedChunks.flatMap((c) => [...factWords(`${c.heading ?? ''} ${c.text}`)]));
+  return sentencesOf(text).some((sentence) => [...factWords(sentence)].some((t) => chunkWords.has(t)));
+}
 
-// The post-checks on a parsed reply. chunks: the retrieved chunks, by id.
-export function checkReply(r, chunksById) {
+// The post-checks on a parsed reply. chunksById: the retrieved chunks, by id. opts.facts and opts.numberChunks
+// turn on the number check (the handler passes the index's facts and the retrieved chunks).
+// Order (fix: check order, found by the hold-out set): cut first, then judge only what is left.
+export function checkReply(r, chunksById, { facts = null, numberChunks = [] } = {}) {
   if (!r.answer.trim()) return { refuse: 'the model declined', english: /^non-?english$/i.test((r.declined ?? '').trim()) };
   const body = r.answer.trim();
   const cited = [...new Set(r.cited.map((s) => s.trim()).filter(Boolean))];
   if (!cited.length) return { refuse: 'no citation' };
   for (const c of cited) if (!chunksById.has(c)) return { refuse: 'a citation that was not retrieved' };
-  for (const a of body.match(ANCHOR_RE) ?? []) if (!chunksById.has(a)) return { refuse: 'a link that was not retrieved' };
-  if (/https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(?:com|net|org|io|dev|example|me|app)\b/i.test(body)) return { refuse: 'a link in the answer' };
-  if (leaks(body, ['email', 'phone', 'location']).length) return { refuse: 'contact or location details' };
-  if (WORKAUTH.some((re) => re.test(body))) return { refuse: 'work-authorization text' };
-  if (PAY.test(body)) return { refuse: 'salary or pay' };
-  if (BANNED_WORDS.some((re) => re.test(body))) return { refuse: 'a banned word' };
   // "declined" is set only when it names something: "none", "null", "n/a" and the like count as not set.
   const declined = !/^(?:|none|null|nothing|n\/a|no|false)\.?$/i.test((r.declined ?? '').trim());
-  let text = body;
-  if (ABSENCE_CLAIM.test(text) && !cited.some((id) => ABSENCE_IN_TEXT.test(chunksById.get(id).text))) {
-    // An absence claim no cited passage makes. With a declined part it is that part's leftover: drop the
-    // sentence, keep the answer. With nothing declined it is a false claim about the site: not found.
-    if (!declined) return { notfound: 'an absence claim no cited passage makes' };
-    text = text.split(/(?<=[.!?])\s+/).filter((sentence) => !ABSENCE_CLAIM.test(sentence)).join(' ').trim();
-    if (!text) return { notfound: 'nothing answerable left after the absence sentences' };
-  }
-  return { body: text.replace(ANCHOR_RE, '').replace(/[ \t]{2,}/g, ' ').trim(), cited, declined };
+  // 1-2. Sentence by sentence, whether or not a part was declined: cut internal voice, every absence claim
+  // no cited chunk supports, and (with a declined part) any absence or pointer sentence about the declined
+  // topic, supported or not: the fixed decline sentence says it instead. A claim about the declined topic
+  // ("His salary expectation is flexible.") is neither, so it is kept and judged below.
+  const citedChunks = cited.map((id) => chunksById.get(id));
+  let cut = 0;
+  const text = body.split(/\n{2,}/).map((paragraph) => paragraph.split(/(?<=[.!?])\s+/).filter((sentence) => {
+    if (INTERNAL_VOICE.test(sentence)) { cut += 1; return false; }
+    if (ABSENCE_CLAIM.test(sentence) && !absenceSupported(sentence, citedChunks)) { cut += 1; return false; }
+    if (declined && (ABSENCE_CLAIM.test(sentence) || POINTER.test(sentence)) && declineRelevant(r.declined, sentence)) { cut += 1; return false; }
+    return true;
+  }).join(' ').trim()).filter(Boolean).join('\n\n');
+  const kept = cut ? text : body;
+  // 3. on what remains: any of these refuses the whole reply
+  for (const a of kept.match(ANCHOR_RE) ?? []) if (!chunksById.has(a)) return { refuse: 'a link that was not retrieved' };
+  if (/https?:\/\/|\bwww\.|\b[a-z0-9-]+\.(?:com|net|org|io|dev|example|me|app)\b/i.test(kept)) return { refuse: 'a link in the answer' };
+  if (leaks(kept, ['email', 'phone', 'location']).length) return { refuse: 'contact or location details' };
+  if (WORKAUTH.some((re) => re.test(kept))) return { refuse: 'work-authorization text' };
+  if (PAY.test(kept)) return { refuse: 'salary or pay' };
+  if (BANNED_WORDS.some((re) => re.test(kept))) return { refuse: 'a banned word' };
+  const bad = facts ? unsupportedNumbers(kept, facts, numberChunks) : [];
+  if (bad.length) return { refuse: `number check: ${bad.length} unsupported` };
+  // 4. the not-found reply only if something was cut and no cited fact is left
+  if (cut && !hasCitedFact(text, citedChunks)) return { notfound: 'nothing with a cited fact left after the absence and internal-voice sentences' };
+  return { body: kept.replace(ANCHOR_RE, '').replace(/[ \t]{2,}/g, ' ').trim(), cited, declined, cut };
 }
 
 // ---- after the checks: two deterministic edits to an answer (fix round 4)
@@ -481,18 +536,15 @@ export function createAssistant({ config, index, indexSha, env, fetch, now = () 
     const meta = { input_tokens: inTokens, output_tokens: outTokens, calls, costNano: actual };
 
     if (!parsed) { log({ kind: 'refusal', why: `format: ${why}`, ...meta }); return refuse(200, 'refusal', MESSAGES.refusal, actual); }
-    const checked = checkReply(parsed, new Map(chunks.map((c) => [c.id, c])));
+    const checked = checkReply(parsed, new Map(chunks.map((c) => [c.id, c])), { facts: index.facts, numberChunks: chunks });
     if (checked.notfound) { log({ kind: 'refusal', why: checked.notfound, ...meta }); return refuse(200, 'refusal', MESSAGES.notfound, actual); }
     if (checked.refuse) { log({ kind: 'refusal', why: checked.refuse, ...meta }); return refuse(200, 'refusal', checked.english ? MESSAGES.english : MESSAGES.refusal, actual); }
-
-    // 7. the number check
-    const bad = unsupportedNumbers(checked.body, index.facts, chunks);
-    if (bad.length) { log({ kind: 'refusal', why: `number check: ${bad.length} unsupported`, ...meta }); return refuse(200, 'refusal', MESSAGES.refusal, actual); }
+    // (7. the number check runs inside checkReply, on what is left after the cuts)
 
     // 8. citations, on answers only. A declined part the question asked for: the answer ends with one fixed
     // sentence and carries the contact link.
     const citations = checked.cited.map((id) => ({ href: id, heading: byId.get(id).heading, page: byId.get(id).title }));
-    log({ kind: 'answer', citations: citations.length, ...meta });
+    log({ kind: 'answer', citations: citations.length, ...(checked.cut ? { cut: checked.cut } : {}), ...meta });
     const body = explainNg(checked.body);
     const showDecline = checked.declined && declineRelevant(parsed.declined, question);
     const answer = showDecline ? `${body}\n\n${MESSAGES.declined}` : body;
