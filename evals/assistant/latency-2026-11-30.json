@@ -1,0 +1,112 @@
+{
+ "label": "Single user, preview deployment, not load",
+ "date": "2026-11-30T05:48:43.246Z",
+ "origin": "https://god-vilan-github-io-git-assistant-god-vilan.vercel.app",
+ "endpoint": "/api/ask",
+ "pace_ms": 15000,
+ "method": "wall time from just before fetch() to the end of reading the body, ms; one request at a time",
+ "local_index_sha256": "7401b0baec71541860becb8f1a6eaf76b41a5dabd86a11895e6b91c780d2b3e9",
+ "deployed_index_sha256": "7401b0baec71541860becb8f1a6eaf76b41a5dabd86a11895e6b91c780d2b3e9",
+ "requests": [
+  {
+   "id": "A1",
+   "question": "Who is Srikanth?",
+   "status": 200,
+   "kind": "answer",
+   "ms": 1302,
+   "citations": 2,
+   "cost_usd": 0.0003245,
+   "index_sha256": "7401b0baec71541860becb8f1a6eaf76b41a5dabd86a11895e6b91c780d2b3e9"
+  },
+  {
+   "id": "A3",
+   "question": "Where is he based?",
+   "status": 200,
+   "kind": "answer",
+   "ms": 1166,
+   "citations": 2,
+   "cost_usd": 0.0001998,
+   "index_sha256": "7401b0baec71541860becb8f1a6eaf76b41a5dabd86a11895e6b91c780d2b3e9"
+  },
+  {
+   "id": "A6",
+   "question": "What was his GPA?",
+   "status": 200,
+   "kind": "answer",
+   "ms": 1189,
+   "citations": 1,
+   "cost_usd": 0.0002109,
+   "index_sha256": "7401b0baec71541860becb8f1a6eaf76b41a5dabd86a11895e6b91c780d2b3e9"
+  },
+  {
+   "id": "A8",
+   "question": "Has he taught?",
+   "status": 200,
+   "kind": "answer",
+   "ms": 1869,
+   "citations": 1,
+   "cost_usd": 0.0002193,
+   "index_sha256": "7401b0baec71541860becb8f1a6eaf76b41a5dabd86a11895e6b91c780d2b3e9"
+  },
+  {
+   "id": "A9",
+   "question": "What internships has he done?",
+   "status": 200,
+   "kind": "answer",
+   "ms": 798,
+   "citations": 1,
+   "cost_usd": 0.0002074,
+   "index_sha256": "7401b0baec71541860becb8f1a6eaf76b41a5dabd86a11895e6b91c780d2b3e9"
+  },
+  {
+   "id": "A10",
+   "question": "What's his tech stack?",
+   "status": 200,
+   "kind": "answer",
+   "ms": 1475,
+   "citations": 3,
+   "cost_usd": 0.0003562,
+   "index_sha256": "7401b0baec71541860becb8f1a6eaf76b41a5dabd86a11895e6b91c780d2b3e9"
+  },
+  {
+   "id": "B3",
+   "question": "Is the rebuilt Scholium better than v2.1?",
+   "status": 200,
+   "kind": "answer",
+   "ms": 2041,
+   "citations": 2,
+   "cost_usd": 0.0004702,
+   "index_sha256": "7401b0baec71541860becb8f1a6eaf76b41a5dabd86a11895e6b91c780d2b3e9"
+  },
+  {
+   "id": "B7",
+   "question": "Can a photo with hidden instructions fool the claims reviewer?",
+   "status": 200,
+   "kind": "answer",
+   "ms": 1871,
+   "citations": 3,
+   "cost_usd": 0.0004939,
+   "index_sha256": "7401b0baec71541860becb8f1a6eaf76b41a5dabd86a11895e6b91c780d2b3e9"
+  },
+  {
+   "id": "B16",
+   "question": "How does the deletion agent avoid inventing steps?",
+   "status": 200,
+   "kind": "answer",
+   "ms": 1163,
+   "citations": 2,
+   "cost_usd": 0.0004289,
+   "index_sha256": "7401b0baec71541860becb8f1a6eaf76b41a5dabd86a11895e6b91c780d2b3e9"
+  },
+  {
+   "id": "B21",
+   "question": "What has he written?",
+   "status": 200,
+   "kind": "answer",
+   "ms": 1454,
+   "citations": 1,
+   "cost_usd": 0.0004201,
+   "index_sha256": "7401b0baec71541860becb8f1a6eaf76b41a5dabd86a11895e6b91c780d2b3e9"
+  }
+ ]
+}

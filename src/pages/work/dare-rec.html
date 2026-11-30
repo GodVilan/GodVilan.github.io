@@ -11,8 +11,8 @@ role: Solo: models, evaluation, API
 shipped: April
 stack: PyTorch · implicit · SciPy · pandas · FastAPI
 demo: None: a local FastAPI service over precomputed scores
-next_url: /work/scholium
-next_name: Scholium
+next_url: /work/assistant
+next_name: Sri
 ---
 <!doctype html>
 <html lang="en">
@@ -32,7 +32,7 @@ next_name: Scholium
     </div>
     <p class="case-lede">The result first. On {{fact:dr.ratings}}, the ensemble’s NDCG@10 is {{fact:dr.ndcg}} on a random per-user holdout. On that same split, TemporalEASE alone scores {{fact:dr.ndcg.tease}}, so the blend adds nothing measurable to accuracy. The published EASE<sup>R</sup> figure, {{fact:dr.ndcg.pub}} (Anelli et al., 2022), used a different evaluation protocol, so it is not a head-to-head comparison, and this repo never ran standard EASE<sup>R</sup> on its own split. What it does show is a diversity trade you can set: MMR re-ranking lifts ILD@10 ({{fact:dr.mmr.ild}}) and lowers NDCG@10 to {{fact:dr.mmr.ndcg}}.</p>
 
-    <h3 class="case-sub">The training and evaluation path</h3>
+    <h3 class="case-sub" id="path-title">The training and evaluation path</h3>
     <figure class="diagram-figure">
       <div class="diagram-frame"><!-- @diagram dare-rec --></div>
       <figcaption>
@@ -58,7 +58,7 @@ next_name: Scholium
 
     <!-- @runs dare-rec -->
 
-    <h3 class="case-sub">Three decisions, and what they replaced</h3>
+    <h3 class="case-sub" id="decisions-title">Three decisions, and what they replaced</h3>
     <ul class="decisions">
       <li class="decision">
         <h4>A random per-user holdout split</h4>
@@ -110,7 +110,7 @@ next_name: Scholium
         </div>
 
         <div class="back-failures">
-          <h3>What went wrong</h3>
+          <h3 id="wrong-title">What went wrong</h3>
           <ul class="failures">
             <li><strong>The blend adds nothing measurable to accuracy.</strong> On the same split the ensemble only ties TemporalEASE alone.</li>
             <li><strong>No same-split run of standard EASE<sup>R</sup>.</strong> The only external reference is the published figure, from a different protocol, so the repo cannot say how it compares with that baseline.</li>

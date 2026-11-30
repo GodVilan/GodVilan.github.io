@@ -22,6 +22,7 @@ schema: person
       <li><a class="btn btn-secondary" href="https://github.com/GodVilan">GitHub</a></li>
       <li><a class="btn btn-secondary" href="mailto:srikanthreddynandireddy@gmail.com">Email</a></li>
     </ul>
+    <!-- @include ask -->
   </section>
 
   <section id="takes" class="on-ink" aria-labelledby="takes-title">
@@ -77,7 +78,7 @@ schema: person
     <h2 id="flagship-title" class="flagship-title">I audited my own agent and retracted my best number.</h2>
 
     <div class="flagship-grid">
-      <ol class="story">
+      <ol class="story" data-audit>
         <li>
           <h3 class="story-step">The claim</h3>
           <p>My arXiv agent v2.1 reported MRR@5 = {{fact:sch.v21.retracted}} on {{fact:sch.v21.qa}} QA pairs.</p>
@@ -197,6 +198,18 @@ schema: person
       <p class="card-links">
         <a href="/work/dare-rec">Case study<span class="visually-hidden">: DARE-Rec</span> <!-- @include arrow --></a>
         <a href="https://github.com/GodVilan/Netflix-Personalized-Recommender">Repo<span class="visually-hidden">: DARE-Rec</span></a>
+      </p>
+    </article>
+
+    <article class="row-card" id="assistant">
+      <div class="row-card-body">
+        <p class="label label-xs">This site · Assistant</p>
+        <h3>Sri: answers about my work from this site’s own pages</h3>
+        <p>A model reads the sections a BM25 search returns and links the one each answer uses. Code bounds the rest: a daily ceiling of {{fact:asst.ceiling}} with a reservation before every model call, per-IP limits, a language gate and checks on every reply. Scored on a frozen eval set.</p>
+      </div>
+      <p class="card-links">
+        <a href="/work/assistant">Case study<span class="visually-hidden">: Sri</span> <!-- @include arrow --></a>
+        <a href="https://github.com/GodVilan/GodVilan.github.io/blob/main/api/_lib/assistant.mjs">Code<span class="visually-hidden">: Sri</span></a>
       </p>
     </article>
   </section>

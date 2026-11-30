@@ -6,6 +6,10 @@
 // Applies the headers from vercel.json (CSP etc.) so local behaviour matches production, and
 // gzips text responses the way Vercel compresses them (so Lighthouse runs locally measure that).
 // Listens on all interfaces so a phone on the same Wi-Fi can open it. PORT env overrides 4173.
+// There is no /api here (Vercel runs api/ask.mjs), so Sri's status check gets the 404 page and
+// Sri stays hidden. `--ask-status=open` (or closed) stubs only that check, GET /api/ask -> {"open":
+// true|false}, to see the dock and auto-open locally; a POST still gets the 404 page. No model, no
+// Redis, no network: it never calls api/ask.mjs.
 
 import { createServer } from 'node:http';
 import { createGzip } from 'node:zlib';
@@ -17,6 +21,8 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 const PORT = Number(process.env.PORT) || 4173;
+const ASK_STATUS = (process.argv.find((a) => a.startsWith('--ask-status=')) ?? '').split('=')[1] || null;
+if (ASK_STATUS && !['open', 'closed'].includes(ASK_STATUS)) { console.error('serve: --ask-status must be open or closed'); process.exit(1); }
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
@@ -50,6 +56,12 @@ createServer((req, res) => {
     : path.endsWith('.html') ? path.replace(/(\/index)?\.html$/, '') || '/' : null;
   if (clean !== null && clean !== path) { res.writeHead(308, { Location: clean + query }).end(); log(308, path); return; }
 
+  if (ASK_STATUS && path === '/api/ask' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'public, max-age=60, s-maxage=60', ...headersFor(path) });
+    res.end(JSON.stringify({ open: ASK_STATUS === 'open' }));
+    log(200, `${path} (stub: ${ASK_STATUS})`);
+    return;
+  }
   let file = find(path);
   let status = 200;
   if (!file) { file = join(DIST, '404.html'); status = 404; if (!isFile(file)) { res.writeHead(404).end('Not found'); log(404, path); return; } }
@@ -62,7 +74,7 @@ createServer((req, res) => {
   else createReadStream(file).pipe(res);
   log(status, path);
 }).listen(PORT, '0.0.0.0', () => {
-  console.log(`serve: dist/ on http://localhost:${PORT}`);
+  console.log(`serve: dist/ on http://localhost:${PORT}${ASK_STATUS ? ` (GET /api/ask stubbed: ${ASK_STATUS})` : ''}`);
   for (const nets of Object.values(networkInterfaces())) {
     for (const n of nets ?? []) if (n.family === 'IPv4' && !n.internal) console.log(`       on your network: http://${n.address}:${PORT}`);
   }

@@ -32,7 +32,7 @@ next_name: Deletion Audit Agent
     </div>
     <p class="case-lede">The claim is that a compromised model cannot write a drug that is not on the patient’s schedule. In the code that holds for every write: the medication is checked against the schedule after the model answers, and the confirming request writes from the token’s signed arguments, never from new text. The human confirmation is narrower than the README suggests: only a dose logged as taken gets a token and a confirm step. Skipped and missed doses are written straight after the policy screen.</p>
 
-    <h3 class="case-sub">The write path</h3>
+    <h3 class="case-sub" id="path-title">The write path</h3>
     <figure class="diagram-figure">
       <div class="diagram-frame"><!-- @diagram medsguard --></div>
       <figcaption>
@@ -65,7 +65,7 @@ next_name: Deletion Audit Agent
 
     <!-- @runs medsguard -->
 
-    <h3 class="case-sub">Three decisions, and what each rules out</h3>
+    <h3 class="case-sub" id="decisions-title">Three decisions, and what each rules out</h3>
     <ul class="decisions">
       <li class="decision">
         <h4>The confirming request runs the token, not the text</h4>
@@ -122,7 +122,7 @@ next_name: Deletion Audit Agent
         </div>
 
         <div class="back-failures">
-          <h3>What went wrong</h3>
+          <h3 id="wrong-title">What went wrong</h3>
           <ul class="failures">
             <li><strong>The confirmation covers taken doses only.</strong> Skipped and missed doses go from the policy screen to the write with no token and no person. A parse that turns “took” into “skipped” is written without anyone being asked. I found this checking the code for this page; the README does not say it.</li>
             <li><strong>No recorded results.</strong> The harness calls the live model and its output is not committed, so there are no red-team counts to report.</li>

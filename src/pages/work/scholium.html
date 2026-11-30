@@ -25,7 +25,7 @@ next_name: Multi-Modal Evidence Review
 
 <!-- @include case-band -->
 
-  <section class="wrap case-media" aria-label="Screenshots">
+  <section id="media" class="wrap case-media" aria-label="Screenshots">
     <!-- Phase 8: the recorded-run <figure> (video, poster, captions track) goes first in this section. -->
     <div class="case-shots">
       <figure class="shot">
@@ -54,9 +54,9 @@ next_name: Multi-Modal Evidence Review
       <span class="case-tag">Front</span>
       <h2 id="front-title">What was built</h2>
     </div>
-    <p class="case-lede">v2.1 reported MRR@5 = {{fact:sch.v21.retracted}} on {{fact:sch.v21.qa}} QA pairs; the benchmark could not be regenerated, so I retracted it. The rebuild keeps v2.1’s corpus and retriever and replaces the orchestration around them: a bounded LangGraph flow, guards that fail closed, a checkpoint after every step, and a trace for every query.</p>
+    <p class="case-lede" data-audit>v2.1 reported MRR@5 = {{fact:sch.v21.retracted}} on {{fact:sch.v21.qa}} QA pairs; the benchmark could not be regenerated, so I retracted it. The rebuild keeps v2.1’s corpus and retriever and replaces the orchestration around them: a bounded LangGraph flow, guards that fail closed, a checkpoint after every step, and a trace for every query.</p>
 
-    <h3 class="case-sub">The request path</h3>
+    <h3 class="case-sub" id="path-title">The request path</h3>
     <figure class="diagram-figure">
       <div class="diagram-frame"><!-- @diagram scholium --></div>
       <figcaption>
@@ -87,7 +87,7 @@ next_name: Multi-Modal Evidence Review
     <!-- @runs scholium -->
     <p class="runs-note">In the pinned run, {{fact:sch.fastpath}} questions skipped the classifier via the keyword fast path.</p>
 
-    <h3 class="case-sub">Three decisions, and what they replaced</h3>
+    <h3 class="case-sub" id="decisions-title">Three decisions, and what they replaced</h3>
     <ul class="decisions">
       <li class="decision">
         <h4>A bounded graph, not a free ReAct loop</h4>
@@ -143,7 +143,7 @@ next_name: Multi-Modal Evidence Review
         </div>
 
         <div class="back-failures">
-          <h3>What went wrong</h3>
+          <h3 id="wrong-title">What went wrong</h3>
           <ul class="failures">
             <li><strong>Refuses {{fact:sch.v3.refused.r1}} of {{fact:sch.eval.answerable}} answerable questions.</strong> The largest single failure, and why refusal accuracy is never quoted without it.</li>
             <li><strong>The input guardrail blocks in-scope questions.</strong> Pinned for determinism, it refuses the same {{fact:sch.guardrail.block}} of {{fact:sch.eval.factual}} verified in-scope questions every time.</li>

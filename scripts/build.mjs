@@ -13,19 +13,23 @@
 // Every @diagram needs its @runs on the same page and the reverse; a page with diagrams gets one
 // <script type="application/json" id="diagram-data"> before </body> (data for site.js, never run),
 // then <script src="/assets/js/site.js" defer>. A page with the Four Takes strip (ul.slates) gets
-// the script alone, for the D3 clapper snap.
+// the script alone, for the D3 clapper snap. Every page gets <script src="/assets/js/ask.js" defer>
+// last (A3: Sri's status check and dock).
 // <!-- @jsonld --> (in head.html) becomes the page's JSON-LD, chosen by front matter `schema:`:
 // `person` (homepage only) or `creativework` (case studies); nothing when unset. Person data
 // comes from content/person.json. `og_type:` sets og:type (default "website").
 // Text pages (src/pages/**/*.txt, e.g. llms.txt) get {{site.*}} and {{fact:id}} too, unescaped.
 //
-// Besides dist/, the build writes .build/manifest.json (pages -> facts used) for check.mjs.
+// Besides dist/, the build writes .build/manifest.json (pages -> facts used) for check.mjs, and the
+// assistant's chunk index (scripts/assistant-index.mjs) to api/_assistant/index.json: outside dist/,
+// so it is never served; index errors (phone/email patterns, retracted value, no anchor ...) fail the build.
 
 import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderDiagram } from './diagram.mjs';
-import { validateTraces, renderRuns, diagramData, dataBlock } from './traces.mjs';
+import { validateTraces, renderRuns, diagramData, dataBlock, codeOrderErrors } from './traces.mjs';
+import { buildIndex, INDEX_FILE, NOT_INDEXED } from './assistant-index.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -34,6 +38,10 @@ const PARTIALS = join(ROOT, 'src', 'partials');
 const ORIGIN = 'https://srikanthreddynandireddy.me';
 // Diagram pages load the one script (DYNAMIC.md D2): deferred, from 'self'. Pages read fully without it.
 const SITE_JS = '<script src="/assets/js/site.js" defer></script>';
+// Sri (ASSISTANT.md A3): every page loads ask.js, which asks GET /api/ask whether the assistant is
+// open and only then adds the dock; assistant.js (the panel) is added on demand, never as a static
+// <script>. src/partials/ask.html is the JS-off fallback (a <noscript> link to /#contact).
+const ASK_JS = '<script src="/assets/js/ask.js" defer></script>';
 const SLATES = /<ul class="slates"/; // a page with the Four Takes strip loads site.js (D3 clapper)
 const OG_IMAGE = '/assets/img/og-image.png'; // made by scripts/og-image.mjs, committed
 const ROOT_FILES = ['SRIKANTH_REDDY_NANDIREDDY.pdf', 'robots.txt'];
@@ -139,6 +147,8 @@ function loadDiagram(slug, rel) {
   if (!existsSync(src)) { errors.push(`${rel}: unknown diagram "${slug}" (no content/diagrams/${slug}.json)`); return null; }
   let spec;
   try { spec = JSON.parse(readFileSync(src, 'utf8')); } catch (e) { errors.push(`content/diagrams/${slug}.json: ${e.message}`); return null; }
+  // A diagram of this repo's own code (at_file) must match that code's order (scripts/traces.mjs).
+  errors.push(...codeOrderErrors(spec, (p) => (existsSync(join(ROOT, p)) ? readFileSync(join(ROOT, p), 'utf8') : null)).map((m) => `content/diagrams/${slug}.json: ${m}`));
   const tsrc = join(ROOT, 'content', 'traces', `${slug}.json`);
   let traces = null;
   if (!existsSync(tsrc)) errors.push(`content/traces/${slug}.json: missing (every diagram needs its traces file; give "traces": [] and "none" if it has none)`);
@@ -154,6 +164,7 @@ function loadDiagram(slug, rel) {
 }
 const manifest = { builtAt: new Date().toISOString(), pages: {} };
 const sitemap = [];
+const indexed = []; // public pages for the assistant index: { url, title, html, facts }
 
 for (const file of walk(PAGES).filter(notJunk).sort()) {
   const rel = posix(relative(PAGES, file));
@@ -207,6 +218,7 @@ for (const file of walk(PAGES).filter(notJunk).sort()) {
     // D3: the Four Takes clapper snap needs site.js too (no data block).
     html = html.replace(/<\/body>/i, `${SITE_JS}\n</body>`);
   }
+  html = html.replace(/<\/body>/i, `${ASK_JS}\n</body>`);
   html = html.replace(/\{\{\s*(page|site)\.([A-Za-z0-9_-]+)\s*\}\}/g, (all, scope, key) => {
     const v = (scope === 'page' ? page : site)[key];
     if (v === undefined) { errors.push(`${rel}: unknown ${scope} variable "${key}" in ${all}`); return all; }
@@ -223,7 +235,17 @@ for (const file of walk(PAGES).filter(notJunk).sort()) {
   writeFileSync(out, html);
   manifest.pages[rel] = { url, facts: [...used].sort() };
   if (rel !== '404.html' && meta.sitemap !== 'no') sitemap.push(page.canonical);
+  if (rel !== '404.html' && !NOT_INDEXED.has(url) && !/<meta\s+name="robots"\s+content="[^"]*noindex/i.test(html)) {
+    const t = html.match(/<title>([\s\S]*?)<\/title>/i);
+    indexed.push({ url, title: t ? t[1].trim() : '', html, facts: [...used].sort() }); // title decoded in buildIndex
+  }
 }
+
+// ---- 2b. the assistant's chunk index (ASSISTANT.md A1), written outside dist/
+const assistant = buildIndex(indexed, facts);
+errors.push(...assistant.errors.map((m) => `assistant ${m}`));
+mkdirSync(join(ROOT, dirname(INDEX_FILE)), { recursive: true });
+writeFileSync(join(ROOT, INDEX_FILE), JSON.stringify(assistant.index, null, 1) + '\n');
 
 // ---- 3. sitemap + manifest
 writeFileSync(join(DIST, 'sitemap.xml'),
@@ -242,4 +264,5 @@ const pages = Object.entries(manifest.pages);
 console.log(`build: ${pages.length} page(s) -> dist/`);
 for (const [rel, p] of pages) console.log(`  ${p.url.padEnd(20)} <- src/pages/${rel}  (${p.facts.length} fact${p.facts.length === 1 ? '' : 's'})`);
 console.log(`  sitemap.xml: ${sitemap.length} URL(s)`);
+console.log(`  ${INDEX_FILE}: ${assistant.index.chunks.length} chunks from ${assistant.index.pages.length} pages, ${assistant.index.facts.length} facts (not in dist/)`);
 console.log(`  copied: assets/, ${ROOT_FILES.join(', ')}, ${FAVICONS.length} favicons`);

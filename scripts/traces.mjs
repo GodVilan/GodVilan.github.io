@@ -49,6 +49,52 @@ export function nodeDetailErrors(spec) {
     .map((n) => `node "${n.id}" needs "file" and "fn" (the code that runs this step)`);
 }
 
+// A diagram of code in THIS repo (A4, Sri's request path) names it in `at_file` and gives every non-io
+// node `at`: a line of code that occurs exactly once in at_file, or [call, line] where `call` occurs once
+// in at_file and `line` occurs once after it in the file's text of the function `call` invokes. The nodes,
+// taken by row, must appear in that file in the same order (compared as [position, inner position]), each
+// node's `file` must exist here and define the function its `fn` starts with. So the drawing fails the
+// build when the code's order changes. `read(path)` returns a file's text or null.
+export function codeOrderErrors(spec, read) {
+  if (spec.at_file === undefined) return [];
+  const errors = [];
+  const src = read(spec.at_file);
+  if (src === null) return [`at_file "${spec.at_file}" does not exist in this repo`];
+  const once = (text, s, where) => {
+    const i = text.indexOf(s);
+    if (i < 0) { errors.push(`${where}: ${JSON.stringify(s)} is not in ${spec.at_file}`); return -1; }
+    if (text.indexOf(s, i + 1) >= 0) { errors.push(`${where}: ${JSON.stringify(s)} occurs more than once in ${spec.at_file}`); return -1; }
+    return i;
+  };
+  let prev = null;
+  for (const n of [...(spec.nodes ?? [])].sort((p, q) => p.row - q.row || p.col - q.col)) {
+    if (n.kind === 'io') continue;
+    const where = `node "${n.id}"`;
+    const at = n.at;
+    if (!Array.isArray(at) || !at.length || at.length > 2 || !at.every((s) => typeof s === 'string' && s.trim())) { errors.push(`${where} needs "at": [line] or [call, line in the called function]`); continue; }
+    const own = n.file && read(n.file);
+    const name = /^[A-Za-z_$][\w$]*/.exec(n.fn ?? '')?.[0];
+    if (own === null || own === undefined) errors.push(`${where}: file "${n.file}" does not exist in this repo`);
+    else if (!name || !new RegExp(`\\bfunction\\s+${name}\\b|\\b(?:const|let)\\s+${name}\\s*=`).test(own)) errors.push(`${where}: fn "${n.fn}" names no function defined in ${n.file}`);
+    const p0 = once(src, at[0], where);
+    if (p0 < 0) continue;
+    let pos = [p0, -1];
+    if (at.length === 2) {
+      const callee = /([A-Za-z_$][\w$]*)\s*\(\s*[^()]*$/.exec(at[0])?.[1];
+      const def = callee ? new RegExp(`function\\s+${callee}\\s*\\(`).exec(src) : null;
+      if (!def) { errors.push(`${where}: ${JSON.stringify(at[0])} calls no function defined in ${spec.at_file}`); continue; }
+      const end = src.indexOf('\n}\n', def.index);
+      const body = src.slice(def.index, end < 0 ? undefined : end);
+      const i = body.indexOf(at[1]);
+      if (i < 0 || body.indexOf(at[1], i + 1) >= 0) { errors.push(`${where}: ${JSON.stringify(at[1])} must occur exactly once in ${callee}()`); continue; }
+      pos = [p0, i];
+    }
+    if (prev && (pos[0] < prev.pos[0] || (pos[0] === prev.pos[0] && pos[1] <= prev.pos[1]))) errors.push(`${where} is drawn after "${prev.id}" but runs before it in ${spec.at_file}`);
+    prev = { id: n.id, pos };
+  }
+  return errors;
+}
+
 export function validateTraces(spec, data) {
   const errors = [];
   if (!data || typeof data !== 'object' || !Array.isArray(data.traces)) return ['needs a "traces" array'];

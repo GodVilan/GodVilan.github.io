@@ -1,0 +1,59 @@
+{
+  "_source": "Test fixtures in tests/assistant.test.mjs (npm test), each run through the real handler (createAssistant().handle) with a fake fetch for the model and Upstash; the check-order test uses the real index. Each trace follows the handler's code path for that test's request; the item is the test's name as written.",
+  "traces": [
+    {
+      "id": "check-order",
+      "label": "A stack question with an unasked-for salary sentence",
+      "kind": "fixture",
+      "source": { "file": "tests/assistant.test.mjs", "item": "check order: the raw reply (stack + \"the site does not give salary expectations\") keeps the stack, cuts the salary sentence, adds the decline sentence and contact" },
+      "outcome": "An answer: the stack, cited to the hero and About sections; the salary sentence cut before the pay check ran; the fixed decline sentence and the contact link added.",
+      "steps": [
+        { "node": "question", "note": "What's his tech stack, and what salary does he expect?" },
+        { "node": "open", "note": "Switched on in the test; no Origin header, so same site" },
+        { "node": "validate", "note": "A JSON body with a short question of letters" },
+        { "node": "language", "note": "English stopwords throughout: passes" },
+        { "node": "limits", "note": "Under the per-IP limits" },
+        { "node": "reserve", "note": "The worst case is reserved against the day's spend, well under the ceiling" },
+        { "node": "retrieve", "note": "BM25 over the real index; the hero and About sections are always added" },
+        { "node": "model", "note": "The test's fake model returns the stack, then a sentence saying the site does not give salary expectations, with declined set to salary expectations" },
+        { "node": "settle", "note": "The reservation is cut to the reply's token count" },
+        { "node": "citations", "note": "Both cited ids were retrieved" },
+        { "node": "cut", "note": "The salary sentence is an absence sentence about the declined topic: cut" },
+        { "node": "judge", "note": "No pay word is left in what remains, so the pay check passes" },
+        { "node": "notfound", "note": "The stack sentences share words with the cited sections: the answer stands" },
+        { "node": "response", "note": "The answer, then the fixed decline sentence, with the contact link" }
+      ]
+    },
+    {
+      "id": "spanish",
+      "label": "A question in Spanish",
+      "kind": "fixture",
+      "source": { "file": "tests/assistant.test.mjs", "item": "language gate (H2): Spanish, Hindi and French get the English-only reply with no Redis write, no reservation, no model call" },
+      "outcome": "The English-only reply with the contact link and no citations; nothing written to Redis, nothing reserved, no model call, no cost.",
+      "steps": [
+        { "node": "question", "note": "A question about his projects, asked in Spanish with an inverted question mark" },
+        { "node": "open", "note": "Switched on in the test" },
+        { "node": "validate", "note": "A valid question" },
+        { "node": "language", "note": "The inverted question mark marks it as not English: refused here, before any limit or spend" },
+        { "node": "response", "note": "Sri's fixed English-only reply" }
+      ]
+    },
+    {
+      "id": "ceiling",
+      "label": "A request after the day's budget is spent",
+      "kind": "fixture",
+      "source": { "file": "tests/assistant.test.mjs", "item": "the ceiling reached mid-day: a request that fits exactly runs, the next is refused with no model call" },
+      "outcome": "The budget message with the contact link and no citations; the refused reservation was rolled back; no model call.",
+      "steps": [
+        { "node": "question", "note": "What does Scholium do?, asked once the day's spend has reached the ceiling" },
+        { "node": "open", "note": "Switched on in the test" },
+        { "node": "validate", "note": "A valid question" },
+        { "node": "language", "note": "English: passes" },
+        { "node": "limits", "note": "Well under the per-IP limits" },
+        { "node": "reserve", "note": "Adding the worst case would pass the ceiling: the reservation is taken back and the request refused" },
+        { "node": "response", "note": "Sri's fixed budget message" }
+      ]
+    }
+  ],
+  "loop": "check-order"
+}

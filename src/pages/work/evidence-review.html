@@ -32,7 +32,7 @@ next_name: MedsGuard
     </div>
     <p class="case-lede">The single-pass baseline scored higher on claim status: {{fact:ev.status.base}} against {{fact:ev.status.ours}} on {{fact:ev.n}} labelled claims, a gap of {{fact:ev.status.gap}}. It got there by over-flagging, at {{fact:ev.flags.base}} on risk flags, and its claim-status macro-F1 is higher too. I shipped the two-stage pipeline instead: its flags run at {{fact:ev.flags.ours}}, and its severity accuracy is {{fact:ev.severity}} (shipped against baseline). A reviewer has to act on every flag, so I took the claim-status loss. The run placed <a href="https://www.hackerrank.com/contests/hackerrank-orchestrate-june26/challenges/multi-modal-review/leaderboard">{{fact:orch.jun.rank}} of {{fact:orch.jun.field}} on the HackerRank leaderboard</a>.</p>
 
-    <h3 class="case-sub">The request path</h3>
+    <h3 class="case-sub" id="path-title">The request path</h3>
     <figure class="diagram-figure">
       <div class="diagram-frame"><!-- @diagram evidence-review --></div>
       <figcaption>
@@ -59,7 +59,7 @@ next_name: MedsGuard
     <!-- @runs evidence-review -->
     <p class="runs-note">Verifier repairs are recorded only as totals ({{fact:ev.verifier.repaired}} rows), so no single repaired claim is shown.</p>
 
-    <h3 class="case-sub">Three decisions, and what each was chosen over</h3>
+    <h3 class="case-sub" id="decisions-title">Three decisions, and what each was chosen over</h3>
     <ul class="decisions">
       <li class="decision">
         <h4>Perception split from the decision</h4>
@@ -128,7 +128,7 @@ next_name: MedsGuard
         </div>
 
         <div class="back-failures">
-          <h3>What went wrong</h3>
+          <h3 id="wrong-title">What went wrong</h3>
           <ul class="failures">
             <li><strong>It ships below the baseline on the headline field.</strong> Claim-status accuracy and macro-F1 are both lower. The errors that remain sit on the line between “contradicted” and “not enough information”, where it is unclear whether the photo shows enough of the part to judge.</li>
             <li><strong>An injected claim flipped.</strong> The case that did not hold moved to the attacker’s target. The flag fired and the justification did not cite the injected text, but the verdict changed: the photo pass is sensitive to what is written on the image.</li>

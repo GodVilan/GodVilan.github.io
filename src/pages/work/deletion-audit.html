@@ -32,7 +32,7 @@ next_name: DARE-Rec
     </div>
     <p class="case-lede">Who decides what is fixed in the code. The model answers questions and returns structured facts: did the person ask for deletion, and what does a screenshot or PDF show. Code turns those facts into the status and every step, so the plan follows from the evidence by rule, not from the model’s wording.</p>
 
-    <h3 class="case-sub">The request path</h3>
+    <h3 class="case-sub" id="path-title">The request path</h3>
     <figure class="diagram-figure">
       <div class="diagram-frame"><!-- @diagram deletion-audit --></div>
       <figcaption>
@@ -62,7 +62,7 @@ next_name: DARE-Rec
 
     <!-- @runs deletion-audit -->
 
-    <h3 class="case-sub">Three decisions, and what each rules out</h3>
+    <h3 class="case-sub" id="decisions-title">Three decisions, and what each rules out</h3>
     <ul class="decisions">
       <li class="decision">
         <h4>The model answers questions; code writes the plan</h4>
@@ -132,7 +132,7 @@ next_name: DARE-Rec
         </div>
 
         <div class="back-failures">
-          <h3>What went wrong</h3>
+          <h3 id="wrong-title">What went wrong</h3>
           <ul class="failures">
             <li><strong>Many test cases get no account step.</strong> The deletion worker’s activity rows name no subject, and each batch holds several accounts with overlapping request windows. Partial rules cut the count; where ownership stays ambiguous, the engine still emits nothing.</li>
             <li><strong>Anonymized analytics records cannot be attributed.</strong> Every identifier on them is null, so their verification steps are missed on the samples.</li>
