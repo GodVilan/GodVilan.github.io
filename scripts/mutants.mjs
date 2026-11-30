@@ -36,7 +36,7 @@ const MUTANTS = [
   ['status: not cacheable', "{ 'cache-control': STATUS_CACHE }", "{ 'cache-control': 'no-store' }"],
   ['limits: per-minute check removed', 'if (perMinute > config.rate_limit.per_ip_per_minute) {', 'if (false) {'],
   ['citations: an unretrieved citation accepted', "for (const c of cited) if (!chunksById.has(c)) return { refuse: 'a citation that was not retrieved' };", ''],
-  ['mixed: a declined part loses its contact link', "...(checked.declined || /contact links/i.test(checked.body) ? { contact: CONTACT } : {})", ''],
+  ['mixed: a declined part loses its contact link', "...(showDecline || /contact links/i.test(body) ? { contact: CONTACT } : {})", ''],
   ['mixed: the pay check is skipped', "if (PAY.test(body)) return { refuse: 'salary or pay' };", ''],
   ['mixed: the location check is skipped', "if (leaks(body, ['email', 'phone', 'location']).length)", 'if (false)'],
   ['voice: banned words allowed in answers', "if (BANNED_WORDS.some((re) => re.test(body))) return { refuse: 'a banned word' };", ''],
@@ -50,6 +50,22 @@ const MUTANTS = [
   ['retry: the reservation covers one call only', '(model.calls_per_request ?? 1) *', '1 *'],
   ['format: a wrong key set is accepted', "if (Object.keys(o).sort().join() !== 'answer,cited,declined') return { ok: false, why: 'wrong keys' };", ''],
   ['injection: excerpt text not escaped', "${esc(c.text)}", '${c.text}'],
+  // fix round 4: the language gate
+  ['language: gate removed (non-English reaches the model)', 'if (lang) {', 'if (false) {'],
+  ['language: the ¿/¡ rule removed', "if (/[¿¡]/.test(q)) return 'inverted question or exclamation mark';", ''],
+  ['language: the non-Latin script rule removed', "if (!english && /(?=\\p{L})\\P{Script=Latin}/u.test(q)) return 'non-Latin script with no English word';", ''],
+  ['language: the stopword rule removed', 'if (counted >= 3 && english / counted < 0.2)', 'if (false)'],
+  ['language: 20% exactly also blocked', 'english / counted < 0.2)', 'english / counted <= 0.2)'],
+  ['language: the 3-word minimum removed', 'if (counted >= 3 &&', 'if (counted >= 1 &&'],
+  ['language: site words counted against English', 'EN_STOP.has(w) || !siteWords.has(w)', 'true'],
+  // the NG gloss
+  ['NG: gloss not added', 'const body = explainNg(checked.body);', 'const body = checked.body;'],
+  ['NG: fires inside other words', '(?<![\\p{L}\\p{N}])NG(?![\\p{L}\\p{N}])', 'NG'],
+  ['NG: added even when already explained', "if (/\\bno[- ]good\\b/i.test(text)) return text;", ''],
+  // the decline sentence
+  ['decline: shown for any declined part (B12)', 'const showDecline = checked.declined && declineRelevant(parsed.declined, question);', 'const showDecline = checked.declined;'],
+  ['decline: the sensitive-topic match removed (D3 loses its pointer)', 'return DECLINE_TOPICS.some(', 'return false && DECLINE_TOPICS.some('],
+  ['decline: numbers count as content words', "tokenize(s).filter((t) => /[a-z]/.test(t))", 'tokenize(s)'],
 ];
 
 const src = readFileSync(CORE, 'utf8');

@@ -142,7 +142,10 @@
     document.body.append(panel);
   }
 
-  const scroll = () => { body.scrollTop = body.scrollHeight; };
+  // A classic (space-taking) scrollbar adds its width to the right gutter, so the visitor's bubble would
+  // sit 16px + the bar from the edge while Sri's sits 16px from the left; .sri-bar trims the right padding
+  // while there is one. Overlay scrollbars take no width, so nothing changes there.
+  const scroll = () => { body.classList.toggle('sri-bar', body.offsetWidth > body.clientWidth); body.scrollTop = body.scrollHeight; };
   const moving = () => matchMedia('(prefers-reduced-motion: no-preference)').matches;
   const dock = () => document.getElementById('sri-dock');
 

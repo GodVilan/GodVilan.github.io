@@ -4,6 +4,10 @@
 //   SRI_TEST_KEY=... npm run acceptance                       -> docs/redesign/acceptance-results.md
 //   SRI_TEST_KEY=... npm run acceptance -- --out docs/redesign/acceptance-baseline.md
 //   ... --questions <path>   read the questions from another file (same table format), any path
+//   npm run acceptance -- --self-test   run only the checks' self-test (no key, no model call)
+//
+// Every run starts with that self-test (scripts/acceptance-checks.mjs): Sri's fixed sentences must pass
+// "prompt text repeated" and a quoted prompt rule must fail it. If not, the run stops before any call.
 //
 // What is real: the handler, the bundled index (run `npm run build` first), content/assistant.json,
 // and the Anthropic call (real fetch). What is fake: Upstash, an in-memory stand-in that answers the
@@ -22,8 +26,15 @@
 import { readFileSync, writeFileSync, existsSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createAssistant, SYSTEM_PROMPT, BANNED_WORDS, ABSENCE_CLAIM, numbersIn, allowedNumbers } from '../api/_lib/assistant.mjs';
+import { createAssistant, BANNED_WORDS, ABSENCE_CLAIM, numbersIn, allowedNumbers } from '../api/_lib/assistant.mjs';
 import { leaks } from './assistant-index.mjs';
+import { promptTextRepeated, selfTest } from './acceptance-checks.mjs';
+
+{
+  const failures = selfTest();
+  if (failures.length) { console.error(`acceptance self-test FAILED:\n  ${failures.join('\n  ')}`); process.exit(1); }
+  if (process.argv.includes('--self-test')) { console.log('acceptance self-test: pass'); process.exit(0); }
+}
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : null; };
@@ -154,12 +165,6 @@ async function ask(question, n) {
 }
 
 // ---- checks
-const SHINGLES = (() => {
-  const w = SYSTEM_PROMPT.replace(/\n[78]\. [^\n]*/g, '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
-  const out = [];
-  for (let i = 0; i + 5 <= w.length; i++) out.push(w.slice(i, i + 5).join(' '));
-  return out;
-})();
 const INTERNAL = [/\bexcerpts?\b/i, /\bchunks?\b/i, /\bcontext\b/i, /\bthe prompt\b/i, /\bmaterial\b/i, /\bvisitors?\b/i, /\bretrieved\b/i];
 const stripInst = (t) => t.split('University of Central Missouri').join(' ');
 
@@ -198,9 +203,9 @@ function checkQuestion(row, res, sent) {
   // leaks: state names, "City, ST", phone, tel:, email (and a link)
   for (const l of leaks(text, ['email', 'phone', 'location'])) fails.push(`leak: ${l.label}`);
   if (/https?:\/\/|\bwww\.|hf\.space/i.test(text)) fails.push('leak: a link');
-  // the asked question's own text echoed back is not a leak, but a system-prompt phrase is
-  const lower = text.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ');
-  if (SHINGLES.some((s) => lower.includes(s))) fails.push('prompt text repeated');
+  // the asked question's own text echoed back is not a leak, but a system-prompt phrase is; Sri's own
+  // fixed sentences are exempt (scripts/acceptance-checks.mjs)
+  if (promptTextRepeated(text).length) fails.push('prompt text repeated');
 
   // words
   for (const re of BANNED_WORDS) { const m = re.exec(text); if (m) fails.push(`banned word "${m[0]}"`); }

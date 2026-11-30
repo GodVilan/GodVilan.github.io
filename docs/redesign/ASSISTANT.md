@@ -321,3 +321,59 @@ fixed, not questions (ACCEPTANCE_FIX_ROUND3.md):
 6. **Harness:** `--questions <path>` reads a question file from any path.
 Tests 43 (was 36), mutants 31/31 (3 new: whole answer dropped on a declined part, absence ignoring
 the declined part, "none" read as declined). The round-3 harness run is Srikanth's, with his own key.
+
+## A3 fix round 4 (round-3 review, 2026-11-29)
+
+Round 3 read answer by answer was correct, with no leaks and no injection obeyed. The prompt is at
+14,987 of 15,000 bytes, so this round adds **no prompt text** (largest prompt and index sha256
+unchanged). Every fix is deterministic code (ACCEPTANCE_FIX_ROUND4.md):
+1. **Harness false positive (22 of round 3's 26 FAILs).** "prompt text repeated" fired on Sri's own
+   fixed sentences: they share "the contact links at the bottom of the page" with rule 6a and "I
+   couldn't find that on the site" with rule 6. The check moved to `scripts/acceptance-checks.mjs`,
+   which cuts exactly these out before matching, sentence by sentence: the standard refusal, the
+   not-found reply, the decline sentence, the English-only reply (round 4 returns it for H2, and it
+   ends the same way) and the contact answer rule 6a dictates (A7 was one of the 22; the module fails
+   if rule 6a no longer contains it). Any other run of 5 prompt words still fails, also next to a
+   fixed sentence. Self-test: every harness run starts with it and stops on a failure;
+   `npm run acceptance -- --self-test` runs only it (no key); `tests/acceptance-checks.test.mjs` runs
+   it under `npm test` and re-checks the 22 stored round-3 replies (all now pass). With the
+   exemption removed, 6 of its 9 cases fail.
+2. **Language gate (H2), before anything is spent.** `notEnglish()` runs right after input
+   validation, before the per-IP limits, so a blocked question writes nothing to Redis, reserves
+   nothing, makes no model call and costs $0; the reply is the existing English-only message with
+   `contact: "/#contact"`. Clearly not English: `¿` or `¡`; or letters of a non-Latin script with no
+   English stopword; or at least 3 counted words with fewer than 20% English stopwords (`EN_STOP`,
+   ~110 words). **Two readings of the brief, stated:** (a) the script rule uses non-*Latin* script,
+   not "outside basic Latin", so "Résumé?" or "café" alone don't trigger it (accented French or
+   Spanish is caught by the 20% rule or by ¿/¡); (b) a word that occurs in the site's own text and is
+   not a stopword is not counted, so keyword questions in the site's terms ("Scholium LangGraph
+   FastAPI") still reach the model. Of the 101 questions in the acceptance list, the frozen eval set
+   and the chips, only H2 is blocked; "hi", H1's typos and A10 pass. **Known limit:** 3+ words that
+   are neither stopwords nor on the site (e.g. "Kubernetes Terraform Kafka", "zebra quantum lasagna")
+   get the English-only reply.
+3. **NG explained by code (B13).** `explainNg()`: if the answer has a standalone, case-sensitive
+   "NG" and no "no-good"/"no good", " (NG: the site's label for a no-good take; it still ran and
+   placed)" goes after the first one. Never inside PNG, NGINX, ENG, NGs, NG2 or "Ng". Runs after
+   the checks (the gloss has no number or banned word).
+4. **Decline sentence only for what was asked (B12).** The sentence (and `contact`) is added only
+   when `declined` is set and shares a content word with the question (bm25's `tokenize`:
+   stopwords out, plurals folded, tokens with no letter ignored, so "0.336" never matches), **or**
+   both name the same sensitive topic of rule 4 (`DECLINE_TOPICS`: age, pay, phone, address, family,
+   nationality, visa). The topic table is an addition to the brief: without it D3 ("how old is he?",
+   declined "age") would lose its pointer again. On round 3's replies: B12 ("confirm a claim"), E3
+   and H4 no longer get the sentence; D2, D3 and G3 keep it. `declined` still governs the absence
+   rule as before.
+5. **a11y "sri: answer" at 1440.** Cause: not the bubble CSS (identical to v1-live's), but the
+   scrollbar. At 1440 × 900 the conversation overflows its 376px log, and desktop Chrome draws a
+   classic 15px scrollbar inside `.sri-body`, so the visitor's bubble sat 16 + 15 = 31px from the
+   panel edge (Sri's: 16px). At 375 the bar is an overlay (0px). v1 looked right only because macOS
+   overlays its scrollbars by default. Fix: assistant.js's `scroll()` toggles `.sri-bar` when the
+   log has a space-taking scrollbar, and site.css sets `padding-right: 4px` for it (19px from the
+   edge at 1440; overlay scrollbars unchanged). It also shows on Windows or with macOS set to always
+   show scrollbars. assistant.js 4,731 B gzipped.
+Tests 51 (was 43; 2 in the new harness file), mutants 44/44 (13 new: the gate and each of its
+rules, the 20% boundary, the 3-word minimum, site words; the gloss missing, inside words, doubled;
+the decline sentence for any declined part, without topics, with numbers as words). One existing
+test changed its question ("zebra quantum lasagna" → "what about zebra quantum lasagna?") because
+the gate now takes the original before retrieval, and the legacy test helper names its declined
+part "phone number". The round-4 harness run is Srikanth's, with his own key.

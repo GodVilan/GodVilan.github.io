@@ -115,6 +115,20 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 
 ## 6. Status — update at the end of every phase
 
+**A3 fix round 4 (2026-11-29, from the round-3 review; details in ASSISTANT.md "A3 fix round 4"),
+awaiting Srikanth's commit and his harness run.** No prompt text added (largest prompt 14,987 of 15,000,
+index sha256 `a28df67e…633e1`, both unchanged). Harness: "prompt text repeated" exempts Sri's fixed
+sentences (refusal, not-found, decline, English-only, the rule-6a contact answer) and keeps the check for
+any other prompt run; self-test on every run, `--self-test`, and under `npm test` (the 22 round-3 hits now
+pass). Language gate before the per-IP limits (¿/¡; non-Latin script with no English stopword; ≥3 counted
+words under 20% stopwords, site words not counted): $0, no Redis, no model; only H2 of 101 questions
+blocked; known limit: 3+ off-site words with no stopword get the English-only reply. "NG" glossed by
+code. Decline sentence only when `declined` shares a content word or a rule-4 topic with the question
+(topic table added so D3 keeps its pointer). a11y 1440 cause: a classic 15px scrollbar in the overflowing
+log (CSS same as v1); `.sri-bar` trims the right padding to 4px (19px from the edge). `npm test` 51/51,
+`npm run mutants` 44/44, `npm run check` 0/0, `npm run a11y` **PASS** (axe 0, all 7 pages, 1440 and 375).
+Harness NOT run here. assistant.js 4,731 B gzipped.
+
 **A3 fix round 3 (2026-11-29, from the round-2 review; details in ASSISTANT.md "A3 fix round 3"),
 awaiting Srikanth's commit and his harness run.** Index: list items serialized one line, title first
 (B21's date/title mix-up), new build failure for a Writing date off its title's line; index sha256
@@ -1134,7 +1148,7 @@ The footer links `/llms.txt` since Phase 6; it has no work-authorization line (d
 | D4 Looping motion | built 2026-11-28 on `dynamic`: dot along the default run, Pause/Play, a11y step 5, Lighthouse 99/97, awaiting commit; MedsGuard now left to right at >= 1200px (channel ports), awaiting commit |
 | A1 Assistant knowledge | complete 2026-11-28 on `assistant`: index outside dist/, generic leak checks, BM25 (16 of 20 hand / 17 of 20 derived), eval set v1.0 frozen (sha256 8456605…), committed 62736bf |
 | A2 API `/api/ask` | built 2026-11-28 on `assistant`: zero-dep fetch function, Haiku 5.5 pinned, $0.0012 reservation, strict Upstash parsing, number + citation checks, 24 tests, 16/16 mutants killed, check and a11y pass; no real call made; committed e78ccc2 |
-| A3 Assistant UI | rebuilt 2026-11-29 on `assistant` as v1's "Sri": GET status, dock + auto-open (ask.js 2,012 B; phones: dock on first scroll; focus kept clear of the dock), panel (assistant.js 4,552 B), 3 recruiter chips (config-checked), nudge fades at every width, Résumé PDF spacing, overlap rule in a11y step 6 (stubbed), 25 tests, 18/18 mutants, a11y PASS; awaiting commit |
+| A3 Assistant UI | fix round 4 2026-11-29 (harness exemption + self-test, language gate, NG gloss, decline relevance, scrollbar gutter; a11y PASS), awaiting commit; rebuilt 2026-11-29 on `assistant` as v1's "Sri": GET status, dock + auto-open (ask.js 2,012 B; phones: dock on first scroll; focus kept clear of the dock), panel (assistant.js 4,552 B), 3 recruiter chips (config-checked), nudge fades at every width, Résumé PDF spacing, overlap rule in a11y step 6 (stubbed), 25 tests, 18/18 mutants, a11y PASS; awaiting commit |
 
 **Decided 2026-11-26:** work authorization is NOT shown anywhere on the site (`me.workauth` must stay unused). Location is shown as **"United States" only**: never a city or state anywhere (pages, meta, JSON-LD, llms.txt, OG image). This rule is about where Srikanth lives. An institution's own location (University of Central Missouri, Warrensburg, MO, on the résumé) is fine; do not flag or remove it. All four Orchestrate entries were solo. **Open inputs from Srikanth:** MedsGuard red-team counts (only once a real suite exists); updated résumé
 PDF (the current one quotes retracted numbers); the screen recording; repo renames (yes/no).

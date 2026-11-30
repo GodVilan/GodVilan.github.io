@@ -13,6 +13,9 @@
 //      with no Redis write and no model call.
 //   1. validate the input: JSON body under input.max_body_bytes, a question of 1..input.max_chars
 //      characters after NFKC, no control or invisible characters, at least one letter or digit.
+//   1b. the language gate (notEnglish below): a question that is clearly not English gets the fixed
+//      English-only reply, before the per-IP limits, retrieval and the model, so it writes nothing to
+//      Redis, reserves nothing and costs $0.
 //   2. per-IP limits (rate_limit.per_ip_per_minute / per_ip_per_day), fixed UTC windows. The IP is
 //      the FIRST hop of x-forwarded-for. On Vercel that header is set by Vercel itself: it overwrites
 //      any client value and does not forward external IPs, to prevent spoofing (vercel.com/docs/
@@ -44,7 +47,7 @@
 
 import { createHmac } from 'node:crypto';
 import { isIP } from 'node:net';
-import { createBm25 } from '../../scripts/bm25.mjs';
+import { createBm25, tokenize } from '../../scripts/bm25.mjs';
 import { leaks, WORKAUTH, CONTACT } from '../../scripts/assistant-index.mjs';
 
 export const ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages';
@@ -115,6 +118,34 @@ export function validateQuestion(raw, maxChars) {
   if (!/[\p{L}\p{N}]/u.test(q)) return { error: 'question has no letters or digits' };
   return { question: q };
 }
+
+// ---- 1b. the language gate (fix round 4, H2). Deterministic, before anything is spent. A question is
+// "clearly not English" when any of these holds:
+//   - it has ¿ or ¡;
+//   - it has letters of a non-Latin script (Devanagari, Cyrillic, CJK, ...) and no English stopword;
+//   - it has at least 3 counted words and fewer than 20% of them are English stopwords (EN_STOP).
+// Words are runs of letters, lower-cased, with English contractions cut ("what's" -> "what"). A word that
+// occurs in the site's own text (siteWords) and is not a stopword is not counted either way, so keyword
+// questions made of the site's terms ("Scholium LangGraph FastAPI") still reach the model. Accented
+// Latin letters alone don't trigger the gate ("résumé"); French or Spanish with accents is caught by the
+// third rule or by ¿/¡. Anything that isn't clearly another language goes on to the model as before:
+// "hi" (one word), typos ("wat projcts has he bilt": 2 of 5 are stopwords).
+export const EN_STOP = new Set(('a about after all also am an and any are as at be been before but by can could did didn do does doesn ' +
+  'don done each for from get give got had has have he her here him his how i if in into is isn it its just know like list ' +
+  'me more most much my no not of on one only or other our out over please show so some tell than that the their them then ' +
+  'there these they this those to too up us very was wasn we well were what when where which who whom whose why will with ' +
+  'won would you your hi hello hey thanks thank yes ok okay').split(' '));
+export function notEnglish(question, siteWords = new Set()) {
+  const q = String(question);
+  if (/[¿¡]/.test(q)) return 'inverted question or exclamation mark';
+  const words = q.toLowerCase().replace(/['’](?:s|t|re|ve|ll|d|m)(?![\p{L}\p{M}])/gu, '').match(/[\p{L}\p{M}]+/gu) ?? [];
+  const english = words.filter((w) => EN_STOP.has(w)).length;
+  if (!english && /(?=\p{L})\P{Script=Latin}/u.test(q)) return 'non-Latin script with no English word';
+  const counted = words.filter((w) => EN_STOP.has(w) || !siteWords.has(w)).length;
+  if (counted >= 3 && english / counted < 0.2) return 'fewer than 20% English stopwords';
+  return null;
+}
+export const siteWordsOf = (chunks) => new Set(chunks.flatMap((c) => `${c.title ?? ''} ${c.heading ?? ''} ${c.text ?? ''}`.toLowerCase().match(/[\p{L}\p{M}]+/gu) ?? []));
 
 // ---- 2/3/6. the store: Upstash REST, parsed strictly (anything unexpected throws StoreError)
 export function createStore({ url, token, fetch, timeoutMs = 5000 }) {
@@ -271,11 +302,43 @@ export function checkReply(r, chunksById) {
   return { body: text.replace(ANCHOR_RE, '').replace(/[ \t]{2,}/g, ' ').trim(), cited, declined };
 }
 
+// ---- after the checks: two deterministic edits to an answer (fix round 4)
+// NG (B13): the site's film word, explained by code since the prompt's rule 8 is followed only some of the
+// time. The first standalone "NG" (case-sensitive; never inside PNG, NGINX, ENG) gets the gloss, unless
+// the answer already says "no-good" or "no good".
+export const NG_GLOSS = ' (NG: the site\'s label for a no-good take; it still ran and placed)';
+export function explainNg(text) {
+  if (/\bno[- ]good\b/i.test(text)) return text;
+  return text.replace(/(?<![\p{L}\p{N}])NG(?![\p{L}\p{N}])/u, `NG${NG_GLOSS}`);
+}
+// The decline sentence (B12): shown only when the declined part is something the question asked for:
+// declined and the question share a content word (bm25's tokenize: stopwords out, plurals folded, words
+// with no letter ignored, so "0.336" never matches), or both name the same sensitive topic of the prompt's
+// rule 4 ("age" for "how old is he?"). "confirm a claim" on "DARE-Rec beats the published 0.336, right?"
+// shares nothing, so no sentence.
+const DECLINE_TOPICS = [
+  ['age', 'old', 'born', 'birth', 'birthday'],
+  ['pay', 'paid', 'salary', 'compensation', 'wage', 'money'],
+  ['phone', 'number', 'cell', 'mobile', 'call'],
+  ['address', 'live', 'located', 'location', 'city', 'state'],
+  ['family', 'married', 'single', 'wife', 'husband', 'kid', 'children', 'relationship'],
+  ['nationality', 'origin', 'citizen', 'citizenship', 'country'],
+  ['visa', 'sponsorship', 'sponsor', 'authorization'],
+];
+const contentWords = (s) => new Set(tokenize(s).filter((t) => /[a-z]/.test(t)));
+export function declineRelevant(declined, question) {
+  const d = contentWords(declined ?? '');
+  const q = contentWords(question);
+  if ([...d].some((w) => q.has(w))) return true;
+  return DECLINE_TOPICS.some((t) => t.some((w) => d.has(w)) && t.some((w) => q.has(w)));
+}
+
 // ---- the handler
 export function createAssistant({ config, index, indexSha, env, fetch, now = () => new Date(), log = () => {} }) {
   const model = config?.model ?? {};
   const bm25 = index ? createBm25(index.chunks, config.retrieval) : null;
   const byId = new Map((index?.chunks ?? []).map((c) => [c.id, c]));
+  const siteWords = siteWordsOf(index?.chunks ?? []);
   const prefix = config?.store?.key_prefix;
   const ttl = config?.store?.ttl_seconds ?? { minute: 120, day: 172800 };
 
@@ -318,6 +381,9 @@ export function createAssistant({ config, index, indexSha, env, fetch, now = () 
     const v = validateQuestion(payload.question, config.input.max_chars);
     if (v.error) return refuse(400, 'invalid', MESSAGES.invalid);
     const question = v.question;
+    // 1b. clearly not English: the fixed reply, nothing written, nothing reserved, no model call
+    const lang = notEnglish(question, siteWords);
+    if (lang) { log({ kind: 'refusal', why: `language: ${lang}`, costNano: 0 }); return refuse(200, 'refusal', MESSAGES.english); }
 
     const t = now();
     const iso = t.toISOString();
@@ -423,11 +489,14 @@ export function createAssistant({ config, index, indexSha, env, fetch, now = () 
     const bad = unsupportedNumbers(checked.body, index.facts, chunks);
     if (bad.length) { log({ kind: 'refusal', why: `number check: ${bad.length} unsupported`, ...meta }); return refuse(200, 'refusal', MESSAGES.refusal, actual); }
 
-    // 8. citations, on answers only. A declined part: the answer ends with one fixed sentence and carries the contact link.
+    // 8. citations, on answers only. A declined part the question asked for: the answer ends with one fixed
+    // sentence and carries the contact link.
     const citations = checked.cited.map((id) => ({ href: id, heading: byId.get(id).heading, page: byId.get(id).title }));
     log({ kind: 'answer', citations: citations.length, ...meta });
-    const answer = checked.declined ? `${checked.body}\n\n${MESSAGES.declined}` : checked.body;
-    return json(200, { kind: 'answer', answer, ...(checked.declined || /contact links/i.test(checked.body) ? { contact: CONTACT } : {}), citations, cost: { usd: usd(actual) }, stored: STORED });
+    const body = explainNg(checked.body);
+    const showDecline = checked.declined && declineRelevant(parsed.declined, question);
+    const answer = showDecline ? `${body}\n\n${MESSAGES.declined}` : body;
+    return json(200, { kind: 'answer', answer, ...(showDecline || /contact links/i.test(body) ? { contact: CONTACT } : {}), citations, cost: { usd: usd(actual) }, stored: STORED });
   }
 
   async function callModel({ system, user }) {

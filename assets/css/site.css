@@ -1060,6 +1060,9 @@ html.has-sri { scroll-padding-bottom: var(--sri-clear); }
 .sri-x:hover { color: var(--accent-on-ink); }
 
 .sri-body { display: flex; flex-direction: column; gap: 12px; min-height: 0; padding: 16px; overflow-y: auto; overscroll-behavior: contain; }
+/* A classic scrollbar (Windows, or macOS set to always show them) is in the log: trim the right padding so
+   the visitor's bubble keeps about the same 16px from the panel edge as Sri's bubble on the left. */
+.sri-body.sri-bar { padding-right: 4px; }
 .sri-msg { max-width: 88%; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
 .sri-user { align-self: flex-end; padding: 9px 13px; border-radius: 13px 13px 4px 13px; background: var(--accent); color: #FFFFFF; font-weight: 500; }
 .sri-bot { align-self: flex-start; padding: 11px 13px; border: 1px solid var(--line); border-radius: 13px 13px 13px 4px; background: var(--paper); color: var(--ink-2); }
