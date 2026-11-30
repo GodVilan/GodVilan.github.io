@@ -28,8 +28,8 @@ import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, readdirSync, ex
 import { join, dirname, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderDiagram } from './diagram.mjs';
-import { validateTraces, renderRuns, diagramData, dataBlock } from './traces.mjs';
-import { buildIndex, INDEX_FILE } from './assistant-index.mjs';
+import { validateTraces, renderRuns, diagramData, dataBlock, codeOrderErrors } from './traces.mjs';
+import { buildIndex, INDEX_FILE, NOT_INDEXED } from './assistant-index.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
@@ -147,6 +147,8 @@ function loadDiagram(slug, rel) {
   if (!existsSync(src)) { errors.push(`${rel}: unknown diagram "${slug}" (no content/diagrams/${slug}.json)`); return null; }
   let spec;
   try { spec = JSON.parse(readFileSync(src, 'utf8')); } catch (e) { errors.push(`content/diagrams/${slug}.json: ${e.message}`); return null; }
+  // A diagram of this repo's own code (at_file) must match that code's order (scripts/traces.mjs).
+  errors.push(...codeOrderErrors(spec, (p) => (existsSync(join(ROOT, p)) ? readFileSync(join(ROOT, p), 'utf8') : null)).map((m) => `content/diagrams/${slug}.json: ${m}`));
   const tsrc = join(ROOT, 'content', 'traces', `${slug}.json`);
   let traces = null;
   if (!existsSync(tsrc)) errors.push(`content/traces/${slug}.json: missing (every diagram needs its traces file; give "traces": [] and "none" if it has none)`);
@@ -233,7 +235,7 @@ for (const file of walk(PAGES).filter(notJunk).sort()) {
   writeFileSync(out, html);
   manifest.pages[rel] = { url, facts: [...used].sort() };
   if (rel !== '404.html' && meta.sitemap !== 'no') sitemap.push(page.canonical);
-  if (rel !== '404.html' && !/<meta\s+name="robots"\s+content="[^"]*noindex/i.test(html)) {
+  if (rel !== '404.html' && !NOT_INDEXED.has(url) && !/<meta\s+name="robots"\s+content="[^"]*noindex/i.test(html)) {
     const t = html.match(/<title>([\s\S]*?)<\/title>/i);
     indexed.push({ url, title: t ? t[1].trim() : '', html, facts: [...used].sort() }); // title decoded in buildIndex
   }

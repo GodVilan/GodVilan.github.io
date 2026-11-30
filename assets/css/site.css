@@ -810,6 +810,9 @@ pre code { font-size: inherit; }
 .table-note { margin-top: 12px; font-size: 15px; }
 .table-gap { margin-top: 28px; }
 .table-boxed td code { overflow-wrap: anywhere; }
+/* Sri case study: the bounds list on the paper Front section (cards, like the decisions) */
+.bounds { margin-top: 16px; display: flex; flex-direction: column; gap: 12px; font-size: 15px; }
+.bounds li { padding: 14px 16px; background: var(--card); border: var(--rule); }
 .failures { display: flex; flex-direction: column; gap: 14px; font-size: 15px; }
 .failures li { padding: 14px 16px; background: var(--paper); }
 .ceiling { margin-top: 20px; padding: 12px 16px; border-left: 3px solid var(--muted); background: var(--paper); font-size: 15px; }

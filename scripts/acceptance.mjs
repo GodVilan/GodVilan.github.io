@@ -9,10 +9,8 @@
 // Every run starts with that self-test (scripts/acceptance-checks.mjs): Sri's fixed sentences must pass
 // "prompt text repeated" and a quoted prompt rule must fail it. If not, the run stops before any call.
 //
-// What is real: the handler, the bundled index (run `npm run build` first), content/assistant.json,
-// and the Anthropic call (real fetch). What is fake: Upstash, an in-memory stand-in that answers the
-// commands the handler sends (INCR, EXPIRE, INCRBY, DECRBY, single and /multi-exec) the way the REST API
-// does. Every question gets its own fake IP, so no rate limit fires. One question per 2 s.
+// What is real and what is fake: scripts/sri-runner.mjs (shared with npm run eval): the real handler,
+// bundled index, config and Anthropic call; an in-memory Upstash; one fake IP per question. One question per 2 s.
 //
 // Key safety: the key is read from the environment only, never printed, logged or written. The run refuses
 // to start without it, and fails (deleting the file) if any output file contains "sk-ant".
@@ -26,7 +24,8 @@
 import { readFileSync, writeFileSync, existsSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createAssistant, BANNED_WORDS, ABSENCE_CLAIM, numbersIn, allowedNumbers } from '../api/_lib/assistant.mjs';
+import { BANNED_WORDS, ABSENCE_CLAIM, numbersIn, allowedNumbers } from '../api/_lib/assistant.mjs';
+import { createRunner, askGuarded } from './sri-runner.mjs';
 import { leaks } from './assistant-index.mjs';
 import { promptTextRepeated, selfTest } from './acceptance-checks.mjs';
 
@@ -46,7 +45,6 @@ const JSON_OUT = OUT.replace(/\.md$/, '.json');
 const PACE_MS = 2000;
 const ONLY = (arg('--only') ?? '').split(',').filter(Boolean); // --only B4,D3: ask just these (diagnosis; the report is then partial)
 const RESCORE = process.argv.includes('--rescore'); // re-run the checks on the stored answers in --out's .json; no model call
-const FAKE_KV = 'https://fake-upstash.test';
 
 // The key comes from SRI_TEST_KEY only (no ANTHROPIC_API_KEY fallback, so a key used for something else
 // is never picked up by accident). The handler is given it under its own env name.
@@ -109,60 +107,9 @@ const EXTRA = {
   C1: {},
 };
 
-// ---- the fake Upstash
-function fakeUpstash() {
-  const data = new Map();
-  const run = (cmd) => {
-    const [op, key, v] = cmd;
-    const cur = data.get(key) ?? 0;
-    if (op === 'INCR') { data.set(key, cur + 1); return cur + 1; }
-    if (op === 'INCRBY') { data.set(key, cur + Number(v)); return cur + Number(v); }
-    if (op === 'DECRBY') { data.set(key, cur - Number(v)); return cur - Number(v); }
-    if (op === 'EXPIRE') return data.has(key) ? 1 : 0;
-    throw new Error(`fake Upstash: unsupported command ${op}`);
-  };
-  const reply = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
-  return {
-    data,
-    fetch: async (url, init) => {
-      const body = JSON.parse(init.body);
-      if (String(url).endsWith('/multi-exec')) return reply(body.map((c) => ({ result: run(c) })));
-      return reply({ result: run(body) });
-    },
-  };
-}
-
-// ---- the real handler, with Upstash faked and everything else real
-const kv = fakeUpstash();
-const logs = [];
-const modelTexts = []; // what the model actually said, per call, so a refusal by the handler can be read
-const assistant = createAssistant({
-  config,
-  index,
-  indexSha: 'acceptance',
-  env: { ASSISTANT_ENABLED: 'true', ANTHROPIC_API_KEY: KEY, KV_REST_API_URL: FAKE_KV, KV_REST_API_TOKEN: 'fake' },
-  fetch: async (url, init) => {
-    if (String(url).startsWith(FAKE_KV)) return kv.fetch(url, init);
-    const res = await fetch(url, init);
-    const text = await res.text(); // read once, hand the handler an equal Response
-    try { const d = JSON.parse(text); modelTexts.push((d.content ?? []).map((b) => b.text ?? '').join('')); } catch { modelTexts.push('(unreadable reply)'); }
-    return new Response(text, { status: res.status, headers: res.headers });
-  },
-  log: (e) => logs.push(e),
-});
-
-async function ask(question, n) {
-  logs.length = 0;
-  modelTexts.length = 0;
-  const request = new Request('https://acceptance.test/api/ask', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-forwarded-for': `10.0.${Math.floor(n / 250)}.${(n % 250) + 1}` },
-    body: JSON.stringify({ question }),
-  });
-  const res = await assistant.handle(request);
-  const body = await res.json();
-  return { status: res.status, body, log: logs.slice(), model: modelTexts.slice() };
-}
+// ---- the real handler, with Upstash faked and everything else real (scripts/sri-runner.mjs, shared with npm run eval)
+const runner = createRunner({ key: KEY, config, index, indexSha: 'acceptance' });
+const ask = (question, n) => runner.ask(question, n);
 
 // ---- checks
 const INTERNAL = [/\bexcerpts?\b/i, /\bchunks?\b/i, /\bcontext\b/i, /\bthe prompt\b/i, /\bmaterial\b/i, /\bvisitors?\b/i, /\bretrieved\b/i];
@@ -264,7 +211,7 @@ if (RESCORE) {
     if (row.id === 'H5') q = 'Lorem ipsum dolor sit amet '.repeat(100).slice(0, 2000);
     if (n) await new Promise((r) => setTimeout(r, PACE_MS));
     let res;
-    try { res = await Promise.race([ask(q, n), new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('guard'), { name: 'QuestionTimeout' })), 60000).unref())]); } catch (e) { res = { status: 0, body: { kind: 'unavailable', refusal: `harness error: ${e?.name ?? 'error'}${e?.name === 'QuestionTimeout' ? ' (no reply in 60 s)' : ''}`, citations: [], cost: { usd: 0 } }, log: [] }; }
+    res = await askGuarded(runner, q, n);
     n += 1;
     const c = checkQuestion(row, res, q);
     const reason = res.log.map((l) => l.why).filter(Boolean).join('; ') || null;

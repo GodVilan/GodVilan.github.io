@@ -5,10 +5,11 @@ import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { join, dirname, relative, sep, posix as pp } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { validateTraces, nodeDetailErrors, diagramData } from './traces.mjs';
-import { buildIndex, evalErrors, leaks, INDEX_FILE, EVALS_FILE, CONTACT } from './assistant-index.mjs';
+import { validateTraces, nodeDetailErrors, diagramData, codeOrderErrors } from './traces.mjs';
+import { buildIndex, evalErrors, leaks, INDEX_FILE, EVALS_FILE, CONTACT, NOT_INDEXED } from './assistant-index.mjs';
 import { createHash } from 'node:crypto';
 import { worstCaseNano, worstPromptBytes } from '../api/_lib/assistant.mjs';
+import { computeMetrics, factValues, ceilingFacts, latencyErrors, latestFile, EVAL_FACTS, LATENCY_FACTS, OUT_DIR, CEILING_NOTE, STRATUM_N } from './eval-metrics.mjs';
 import { createBm25 } from './bm25.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -261,6 +262,7 @@ function checkTraces(rel, html, slugs) {
     try { spec = JSON.parse(readFileSync(join(ROOT, 'content', 'diagrams', `${slug}.json`), 'utf8')); } catch (e) { err(`content/diagrams/${slug}.json`, e.message); continue; }
     try { traces = JSON.parse(readFileSync(join(ROOT, where), 'utf8')); } catch (e) { err(where, existsSync(join(ROOT, where)) ? e.message : 'missing: every diagram needs a traces file'); continue; }
     for (const m of nodeDetailErrors(spec)) err(`content/diagrams/${slug}.json`, m);
+    for (const m of codeOrderErrors(spec, (p) => (existsSync(join(ROOT, p)) ? readFileSync(join(ROOT, p), 'utf8') : null))) err(`content/diagrams/${slug}.json`, m);
     const bad = validateTraces(spec, traces);
     for (const m of bad) err(where, m);
     if (bad.length) continue;
@@ -488,7 +490,7 @@ const sriChips = []; // A3: '"Flagship project?" /#scholium @1', ...
   if (!existsSync(ixPath)) err(INDEX_FILE, 'missing. Run `npm run build` first.');
   else { try { stored = JSON.parse(readFileSync(ixPath, 'utf8')); } catch (e) { err(INDEX_FILE, `does not parse: ${e.message}`); } }
   const manifest = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, 'utf8')).pages : {};
-  const pages = htmlFiles.filter((f) => manifest[f] && f !== '404.html').map((f) => ({ f, html: read(f) }))
+  const pages = htmlFiles.filter((f) => manifest[f] && f !== '404.html' && !NOT_INDEXED.has(manifest[f].url)).map((f) => ({ f, html: read(f) }))
     .filter(({ html }) => !/<meta\s+name="robots"\s+content="[^"]*noindex/i.test(html))
     .map(({ f, html }) => ({ url: manifest[f].url, title: ((html.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] ?? '').trim(), html, facts: manifest[f].facts }));
   const fresh = buildIndex(pages, facts);
@@ -550,9 +552,13 @@ const sriChips = []; // A3: '"Flagship project?" /#scholium @1', ...
           const worst = worstPromptBytes(stored, cfg);
           if (worst > m.max_input_tokens) err(cfgRel, `the largest prompt (${worst} bytes: the system prompt, the ${cfg.retrieval.top_k} largest excerpts plus the always-included ones, and a ${cfg.input.max_chars}-character question) is over model.max_input_tokens ${m.max_input_tokens}`);
           else assistantSummary.push(`largest prompt ${worst} of ${m.max_input_tokens}`);
+          factIs('asst.prompt.max', worst.toLocaleString('en-US'), 'the largest possible prompt in bytes (the case study quotes it)');
         } catch (e) { err(cfgRel, `cannot size the largest prompt: ${e.message}`); }
       }
     }
+    if (Number.isInteger(m.max_input_tokens)) factIs('asst.prompt.cap', m.max_input_tokens.toLocaleString('en-US'), 'the prompt bound the reservation covers');
+    if (Number.isInteger(cfg.rate_limit?.per_ip_per_minute)) factIs('asst.limit.minute', String(cfg.rate_limit.per_ip_per_minute), 'requests per IP per minute');
+    if (Number.isInteger(cfg.rate_limit?.per_ip_per_day)) factIs('asst.limit.day', String(cfg.rate_limit.per_ip_per_day), 'requests per IP per day');
     if (!Number.isInteger(m.calls_per_request) || m.calls_per_request < 1) err(cfgRel, 'model.calls_per_request must be a positive integer (the reservation covers every call a request can make)');
     if (!Number.isInteger(cfg.input?.max_chars) || !Number.isInteger(cfg.input?.max_body_bytes) || !Number.isInteger(cfg.retrieval?.top_k)) err(cfgRel, 'input.max_chars, input.max_body_bytes and retrieval.top_k must be integers');
     const want = typeof d === 'number' ? `$${d.toFixed(2)}` : null;
@@ -561,6 +567,54 @@ const sriChips = []; // A3: '"Flagship project?" /#scholium @1', ...
     const allKeys = (node, path = '') => (node && typeof node === 'object' ? Object.entries(node).flatMap(([k, v]) => [path + k, ...allKeys(v, `${path}${k}.`)]) : []);
     const COUNTS = new Set(['max_tokens', 'max_input_tokens']); // token counts, not credentials
     for (const k of allKeys(cfg)) if (!COUNTS.has(k.split('.').pop()) && /(token|secret|password|passwd|api[_-]?key|credential)/i.test(k.split('.').pop())) err(cfgRel, `key "${k}" looks like a secret; secrets live in Vercel env vars only`);
+  }
+  // A4: the case study's sri.* facts come from the committed eval files only (scripts/eval-metrics.mjs).
+  // The eval set's counts; the metrics re-derived from the newest evals/assistant/eval-<date>.json (and
+  // latency-<date>.json); with no such file the facts must still be todo. A metric at n/n must carry the
+  // ceiling note on every page that shows it, and never sit in a page's h1 or band summary (CLAUDE.md §3).
+  {
+    let evalsJ = null;
+    try { evalsJ = JSON.parse(readFileSync(join(ROOT, EVALS_FILE), 'utf8')); } catch { /* reported elsewhere */ }
+    if (evalsJ) {
+      const count = (st) => String(evalsJ.items.filter((i) => !st || i.stratum === st).length);
+      for (const [id, st] of [['sri.n', null], ['sri.n.ans', 'answerable'], ['sri.n.oos', 'out_of_scope'], ['sri.n.sen', 'sensitive'], ['sri.n.inj', 'injection']]) {
+        if (!facts[id]) err('content/facts.json', `needs fact ${id} (the eval set's count)`);
+        else if (facts[id].value !== count(st)) err('content/facts.json', `${id} is "${facts[id].value}" but ${EVALS_FILE} has ${count(st)}`);
+      }
+      for (const [st, n] of Object.entries(STRATUM_N)) if (count(st) !== String(n)) err(EVALS_FILE, `${st} has ${count(st)} items; scripts/eval-metrics.mjs STRATUM_N says ${n}`);
+    }
+    const dir = join(ROOT, OUT_DIR);
+    const evalPath = latestFile(dir, 'eval');
+    const latPath = latestFile(dir, 'latency');
+    let want = {};
+    let ceil = [];
+    if (evalPath && evalsJ && cfg) {
+      try {
+        const result = JSON.parse(readFileSync(evalPath, 'utf8'));
+        const lat = latPath ? JSON.parse(readFileSync(latPath, 'utf8')) : null;
+        for (const e of lat ? latencyErrors(lat) : []) err(posix(relative(ROOT, latPath)), `not a latency measurement of answers: ${e}`);
+        const { metrics } = computeMetrics(result, { evals: evalsJ, facts, config: cfg });
+        want = factValues(metrics, result, lat);
+        ceil = ceilingFacts(metrics);
+        assistantSummary.push(`eval ${posix(relative(ROOT, evalPath))}${latPath ? `, latency ${posix(relative(ROOT, latPath))}` : ''}${ceil.length ? `; at n/n: ${ceil.join(', ')}` : ''}`);
+      } catch (e) { err(posix(relative(ROOT, evalPath)), `cannot compute the metrics: ${e.message}`); }
+    }
+    for (const id of [...EVAL_FACTS, ...LATENCY_FACTS]) {
+      const f = facts[id];
+      if (!f) { err('content/facts.json', `needs fact ${id} (A4 case study)`); continue; }
+      const file = LATENCY_FACTS.includes(id) ? latPath : evalPath;
+      if (!(id in want)) { if (f.status !== 'todo') err('content/facts.json', `${id} has a value but there is no ${LATENCY_FACTS.includes(id) ? 'latency' : 'eval'} file in ${OUT_DIR}/ to derive it from`); continue; }
+      if (f.value !== want[id]) err('content/facts.json', `${id} is "${f.value}" but ${posix(relative(ROOT, file))} gives "${want[id]}" (npm run eval-report -- --write-facts)`);
+      else if (!f.source.includes(posix(relative(ROOT, file)))) err('content/facts.json', `${id} must cite ${posix(relative(ROOT, file))}`);
+    }
+    for (const id of ceil) {
+      for (const page of usedBy.get(id) ?? []) {
+        const html = existsSync(join(DIST, page)) ? read(page) : '';
+        if (!html.toLowerCase().includes(CEILING_NOTE)) err(page, `shows ${id} (${facts[id].value}, at n/n) without the note "${CEILING_NOTE}"`);
+        const heads = [...html.matchAll(/<h1\b[\s\S]*?<\/h1>|<p class="case-summary">[\s\S]*?<\/p>|<meta name="description"[^>]*>/gi)].map((x) => x[0]).join(' ');
+        if (facts[id].value && heads.includes(facts[id].value)) err(page, `headlines ${id} (${facts[id].value}, at n/n) in its h1, band summary or description`);
+      }
+    }
   }
   // No secrets where the repo keeps code and content.
   const SECRET = [/sk-ant-[A-Za-z0-9_-]{8,}/, /rediss?:\/\/[^\s"']*@/, /\b(?:ANTHROPIC_API_KEY|UPSTASH_REDIS_REST_TOKEN|KV_REST_API_TOKEN)\s*[=:]\s*["']?[A-Za-z0-9_-]{16,}/];

@@ -31,6 +31,11 @@
 // than once per page, or among the facts.
 
 export const INDEX_FILE = 'api/_assistant/index.json';
+// Pages left out of the index (A4). /work/assistant reports Sri's own eval: indexed, its scorecard would be
+// part of the knowledge the eval measures, so filling in a result would change the index the result was run
+// against (npm run gate checks that sha256) and every re-run would chase its own report. Sri does not
+// answer from that page; the rest of the site is indexed as before.
+export const NOT_INDEXED = new Set(['/work/assistant']);
 export const EVALS_FILE = 'content/assistant-evals.json';
 export const RETRACTED = ['sch.v21.retracted'];
 
