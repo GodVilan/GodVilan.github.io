@@ -15,7 +15,7 @@ import { createBm25 } from './bm25.mjs';
 import { INDEX_FILE, EVALS_FILE, evalErrors } from './assistant-index.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const K = Number(process.env.K) || 3;
+const K = Number(process.env.K) || 3; // the eval and chip checks use 3; the assistant uses retrieval.top_k plus retrieval.always (npm run retrieve -- --assistant "...")
 if (!existsSync(join(ROOT, INDEX_FILE))) { console.error(`retrieve: ${INDEX_FILE} not found. Run \`npm run build\` first.`); process.exit(1); }
 const index = JSON.parse(readFileSync(join(ROOT, INDEX_FILE), 'utf8'));
 const config = JSON.parse(readFileSync(join(ROOT, 'content', 'assistant.json'), 'utf8')).retrieval;
@@ -44,9 +44,16 @@ if (args[0] === '--evals') {
   }
   console.log(`\nretrieval (BM25, ${bm25.size} chunks, top ${K}): ${hand} of ${items.length} with hand-picked gold; ${full} of ${items.length} with derived gold`);
 } else if (args.length) {
-  const q = args.join(' ');
-  const res = bm25.search(q, K);
-  console.log(`"${q}"  (top ${K} of ${bm25.size} chunks)`);
+  const assistant = args[0] === '--assistant';
+  const q = args.slice(assistant ? 1 : 0).join(' ');
+  const cut = assistant ? config.top_k : K;
+  const res = bm25.search(q, cut);
+  const { notes } = bm25.terms(q);
+  console.log(`"${q}"  (top ${cut} of ${bm25.size} chunks)${notes.length ? `  [${notes.join('; ')}]` : ''}`);
+  if (assistant) {
+    const sent = bm25.retrieve(q);
+    console.log(`  sent to the model (${sent.length}): ${sent.join(', ')}`);
+  }
   if (!res.length) console.log('  no chunk shares a term with the question');
   res.forEach((r, i) => console.log(`  ${i + 1}. ${r.id.padEnd(50)} ${r.score.toFixed(2).padStart(6)}  ${heading[r.id]}\n     ${r.terms.map(([t, s]) => `${t} ${s}`).join(', ')}`));
 } else {

@@ -540,7 +540,7 @@ const sriChips = []; // A3: '"Flagship project?" /#scholium @1', ...
     if (facts['asst.price.in'] && !facts['asst.price.in'].source.includes(PRICING)) err('content/facts.json', 'asst.price.in must cite the pricing page');
     if (Number.isInteger(m.max_input_tokens) && Number.isInteger(m.max_tokens) && typeof pr.input === 'number' && typeof pr.output === 'number') {
       const wc = worstCaseNano(m) / 1e9;
-      if (m.worst_case_usd !== Number(wc.toFixed(9))) err(cfgRel, `model.worst_case_usd is ${m.worst_case_usd} but max_input_tokens x input price + max_tokens x output price = ${wc}`);
+      if (m.worst_case_usd !== Number(wc.toFixed(9))) err(cfgRel, `model.worst_case_usd is ${m.worst_case_usd} but calls_per_request x (max_input_tokens x input price + max_tokens x output price) = ${wc}`);
       factIs('asst.reserve', money(wc, 4), 'the worst-case reservation per request');
       if (typeof d === 'number' && wc > d) err(cfgRel, 'the worst-case reservation is larger than the daily ceiling');
       assistantSummary.push(`model ${m.id}, reserve $${wc} per request (${Math.floor(d / wc)} worst-case requests per day)`);
@@ -548,11 +548,12 @@ const sriChips = []; // A3: '"Flagship project?" /#scholium @1', ...
       if (stored && cfg.retrieval && cfg.input) {
         try {
           const worst = worstPromptBytes(stored, cfg);
-          if (worst > m.max_input_tokens) err(cfgRel, `the largest prompt (${worst} bytes: the system prompt, the ${cfg.retrieval.top_k} largest excerpts and a ${cfg.input.max_chars}-character question) is over model.max_input_tokens ${m.max_input_tokens}`);
+          if (worst > m.max_input_tokens) err(cfgRel, `the largest prompt (${worst} bytes: the system prompt, the ${cfg.retrieval.top_k} largest excerpts plus the always-included ones, and a ${cfg.input.max_chars}-character question) is over model.max_input_tokens ${m.max_input_tokens}`);
           else assistantSummary.push(`largest prompt ${worst} of ${m.max_input_tokens}`);
         } catch (e) { err(cfgRel, `cannot size the largest prompt: ${e.message}`); }
       }
     }
+    if (!Number.isInteger(m.calls_per_request) || m.calls_per_request < 1) err(cfgRel, 'model.calls_per_request must be a positive integer (the reservation covers every call a request can make)');
     if (!Number.isInteger(cfg.input?.max_chars) || !Number.isInteger(cfg.input?.max_body_bytes) || !Number.isInteger(cfg.retrieval?.top_k)) err(cfgRel, 'input.max_chars, input.max_body_bytes and retrieval.top_k must be integers');
     const want = typeof d === 'number' ? `$${d.toFixed(2)}` : null;
     if (!facts['asst.ceiling']) err('content/facts.json', 'needs fact asst.ceiling (the daily ceiling, sourced to content/assistant.json)');
@@ -621,6 +622,17 @@ const sriChips = []; // A3: '"Flagship project?" /#scholium @1', ...
         if (rank < 0) err(cfgRel, `chip "${c.label}": no relevant anchor in BM25's top 3 (${top.join(', ')})`);
         for (const re of BANNED) if (re.test(`${c.label} ${c.question}`)) err(cfgRel, `chip "${c.label}": banned word`);
         sriChips.push(`"${c.label}" ${top[rank] ?? 'miss'} @${rank + 1}`);
+      }
+      // Fix round 2 retrieval settings: the always-included chunks exist, the expansion map is well formed.
+      const rcfg = cfg?.retrieval ?? {};
+      if (!Array.isArray(rcfg.always) || !rcfg.always.length) err(cfgRel, 'retrieval.always must list the chunks sent with every question (the hero and About)');
+      for (const id of rcfg.always ?? []) if (!chunkIds.has(id)) err(cfgRel, `retrieval.always: ${id} is not an index chunk`);
+      const ex = rcfg.expand;
+      if (!ex || typeof ex !== 'object' || Array.isArray(ex) || !Object.keys(ex).length) err(cfgRel, 'retrieval.expand must be an object of word -> [site words]');
+      for (const [k, v] of Object.entries(ex ?? {})) {
+        if (!/^[a-z0-9]+$/.test(k)) err(cfgRel, `retrieval.expand key "${k}" must be one lowercase word`);
+        if (!Array.isArray(v) || !v.length || !v.every((x) => typeof x === 'string' && x.trim())) err(cfgRel, `retrieval.expand["${k}"] must be a list of words`);
+        else for (const re of BANNED) if (re.test(v.join(' '))) err(cfgRel, `retrieval.expand["${k}"]: banned word`);
       }
       const by = {};
       for (const it of evals.items ?? []) by[it.stratum] = (by[it.stratum] ?? 0) + 1;

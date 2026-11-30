@@ -19,6 +19,8 @@
 // Request:  POST, Content-Type: application/json, body {"question": "..."}; same origin only.
 // Response: JSON, Cache-Control: no-store.
 //   {kind: "answer", answer, citations: [{href: "/work/scholium#back-title", heading, page}], cost: {usd}, stored}
+//     (an answer to a question with a part the assistant declines also carries contact: "/#contact",
+//     and its text ends with one fixed sentence declining the rest)
 //   {kind: "refusal" | "closed" | "limited" | "ceiling" | "unavailable" | "invalid",
 //    refusal, contact: "/#contact", citations: [], cost: {usd}, stored}
 //   `stored` says what is kept: counters and cost only, never question or answer text.

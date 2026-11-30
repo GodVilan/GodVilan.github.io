@@ -187,6 +187,7 @@
         links.forEach((a, i) => { if (i) cite.append(', '); cite.append(a); });
         m.append(cite);
       }
+      if (d.contact === CONTACT) m.append(el('p', { class: 'sri-contact' }, el('a', { href: CONTACT, text: 'Srikanth’s contact links' })));
     } else {
       const kind = d && typeof d.kind === 'string' && d.kind !== 'answer' && Object.prototype.hasOwnProperty.call(KINDS, d.kind) ? d.kind : 'unavailable';
       const [title, fallback] = KINDS[kind];

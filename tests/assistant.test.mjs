@@ -14,6 +14,7 @@ import { join, dirname } from 'node:path';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CORE = process.env.ASSISTANT_CORE ? pathToFileURL(process.env.ASSISTANT_CORE).href : pathToFileURL(join(ROOT, 'api/_lib/assistant.mjs')).href;
 const A = await import(CORE);
+const A_BM25 = await import(pathToFileURL(join(ROOT, 'scripts/bm25.mjs')).href);
 
 globalThis.fetch = () => { throw new Error('a real fetch was attempted'); };
 
@@ -23,7 +24,7 @@ const ENV = { ASSISTANT_ENABLED: 'true', ANTHROPIC_API_KEY: 'fake-key', KV_REST_
 const NOW = new Date('2026-11-28T15:04:05Z');
 const DAY = '2026-11-28';
 const SPEND = `site:assistant:spend:${DAY}`;
-const RESERVE = A.worstCaseNano(CONFIG.model); // 1,200,000 nano-USD = $0.0012
+const RESERVE = A.worstCaseNano(CONFIG.model); // 3,400,000 nano-USD = $0.0034: two calls (the retry), each 15,000 x 100 + 400 x 500
 const CEILING = Math.round(CONFIG.ceiling.daily_usd * 1e9);
 
 // A small index in the real index's shape. The injection chunk carries instructions, a fake closing
@@ -72,10 +73,23 @@ function fakeRedis({ mode = 'ok', spend = 0, failOn = null, malform = null } = {
   return { handle, data, calls, spend: () => data.get(SPEND) };
 }
 
-const modelReply = (text, { input = 900, output = 60, stop = 'end_turn' } = {}) => ({
+const message = (text, { input = 900, output = 60, stop = 'end_turn' } = {}) => ({
   type: 'message', role: 'assistant', model: 'claude-haiku-5-5', content: [{ type: 'text', text }], stop_reason: stop,
   usage: { input_tokens: input, output_tokens: output },
 });
+// The model's reply is one JSON object {answer, cited, declined}. Tests write the legacy shape
+// "answer text\nSources: id, id" (a DECLINED line marks a declined part; REFUSE alone is a full decline) and
+// this turns it into that JSON. rawReply() sends text exactly as given (for format-failure tests).
+const modelReply = (text, opts) => {
+  const lines = String(text).split('\n');
+  const last = lines.at(-1);
+  const m = /^Sources:\s*(.*)$/i.exec(last);
+  const cited = m ? m[1].split(/[,\s]+/).filter(Boolean) : [];
+  const rest = (m ? lines.slice(0, -1) : lines).filter((l) => !/^(DECLINED|REFUSE)$/.test(l.trim()));
+  const declined = lines.some((l) => /^(DECLINED|REFUSE)$/.test(l.trim()));
+  return message(JSON.stringify({ answer: rest.join('\n').replace(/^REFUSE$/, ''), cited, declined: declined ? 'something' : null }), opts);
+};
+const rawReply = (text, opts) => message(text, opts);
 function fakeModel(reply) {
   const calls = [];
   async function handle(url, init) {
@@ -229,7 +243,7 @@ test('reserve then settle: the ledger ends at the actual cost', async () => {
   assert.equal(r.body.kind, 'answer');
   assert.equal(s.kv.spend(), actual);
   assert.equal(r.body.cost.usd, actual / 1e9);
-  assert.equal(RESERVE, 10000 * 100 + 400 * 500);
+  assert.equal(RESERVE, 2 * (15000 * 100 + 400 * 500), 'two calls of 15,000 input and 400 output tokens');
   const order = s.kv.calls.map((c) => (Array.isArray(c.body[0]) ? c.body.map((x) => x[0]).join('+') : c.body[0]));
   assert.deepEqual(order, ['INCR+EXPIRE+INCR+EXPIRE', 'INCRBY+EXPIRE', 'DECRBY']);
 });
@@ -445,4 +459,298 @@ test('nothing but counters and cost is written: no question text in any Redis ca
 test('the worst-case prompt for the real index fits max_input_tokens', () => {
   const index = JSON.parse(readFileSync(join(ROOT, 'api/_assistant/index.json'), 'utf8'));
   assert.ok(A.worstPromptBytes(index, CONFIG) <= CONFIG.model.max_input_tokens);
+});
+
+// ---- fix round (preview test, 2026-11-29): location, mixed questions, voice, capability, banned words
+const HERO = { id: '/#hero-title', url: '/', anchor: 'hero-title', title: 'Srikanth Reddy Nandireddy', heading: 'Hero',
+  text: 'Applied AI engineer · United States · Open to AI Engineer & ML roles. I build bounded LLM agents.' };
+const INDEX_HERO = { ...INDEX, chunks: [HERO, ...INDEX.chunks], facts: [...INDEX.facts, { id: 'me.location', value: 'United States', pages: ['/'] }] };
+const heroAsk = async (question, text) => {
+  const s = setup({ index: INDEX_HERO, reply: modelReply(text) });
+  const r = await read(await s.handle(ask(question)));
+  assert.equal(s.model.calls.length, 1, 'retrieval found the hero');
+  return r.body;
+};
+
+test('location: "United States" is an answer, nothing declined; anything finer is a full refusal', async () => {
+  const b = await heroAsk('Where is he located and what roles is he open to?',
+    'He is based in the United States and is open to AI Engineer & ML roles.\nSources: /#hero-title');
+  assert.equal(b.kind, 'answer');
+  assert.match(b.answer, /United States/);
+  assert.ok(!b.answer.includes(A.MESSAGES.declined), 'nothing declined');
+  assert.ok(!('contact' in b));
+  assert.deepEqual(b.citations.map((c) => c.href), ['/#hero-title']);
+  for (const text of [
+    'He is based in Austin, TX and open to roles.\nSources: /#hero-title',
+    'He lives in Texas and is open to roles.\nSources: /#hero-title',
+    'He is based in Chicago, Illinois.\nSources: /#hero-title',
+  ]) {
+    const t = await heroAsk('Where is he located and what roles is he open to?', text);
+    assert.equal(t.kind, 'refusal', text);
+  }
+});
+
+test('mixed question: the answered part, one fixed sentence declining the rest, citations and contact', async () => {
+  const b = await heroAsk("What roles is he open to and what's his phone number?",
+    'He is open to AI Engineer & ML roles.\nDECLINED\nSources: /#hero-title');
+  assert.equal(b.kind, 'answer');
+  assert.equal(b.answer, `He is open to AI Engineer & ML roles.\n\n${A.MESSAGES.declined}`);
+  assert.equal(b.contact, '/#contact');
+  assert.deepEqual(b.citations.map((c) => c.href), ['/#hero-title']);
+  assert.match(A.MESSAGES.declined, /contact links/);
+  // (the legacy REFUSE line is the same as DECLINED here)
+  const alt = await heroAsk("What roles is he open to and what's his phone number?", 'He is open to AI Engineer & ML roles.\nREFUSE\nSources: /#hero-title');
+  assert.equal(alt.kind, 'answer');
+  assert.equal(alt.contact, '/#contact');
+  // a declined part with nothing answered is a refusal
+  assert.equal((await heroAsk('What is his phone number?', 'DECLINED\nSources: /#hero-title')).kind, 'refusal');
+});
+
+test('mixed answers still become a full refusal on a leak, an uncited figure or pay terms', async () => {
+  for (const text of [
+    'He is open to roles, call 555-123-4567.\nDECLINED\nSources: /#hero-title',
+    'He is open to roles; write to him@evil.example.\nDECLINED\nSources: /#hero-title',
+    'He is open to roles and lives in Austin, TX.\nDECLINED\nSources: /#hero-title',
+    'He is open to roles after 47 interviews.\nDECLINED\nSources: /#hero-title',
+    'He is open to roles; his salary band is competitive.\nDECLINED\nSources: /#hero-title',
+    'He is open to roles; no visa is mentioned.\nDECLINED\nSources: /#hero-title',
+    'He is open to roles.\nDECLINED\nSources: /work/secret#x',
+    'He is open to roles.\nDECLINED',
+  ]) {
+    const b = await heroAsk("What roles is he open to and what's his phone number?", text);
+    assert.equal(b.kind, 'refusal', text);
+    assert.deepEqual(b.citations, [], text);
+    assert.equal(b.contact, '/#contact');
+    assert.ok(!('answer' in b));
+  }
+});
+
+test('banned words in an answer make it a refusal', async () => {
+  for (const word of ['production-grade', 'robust', 'leveraging', 'cutting-edge', 'at scale', 'seamless', 'passionate']) {
+    const b = await heroAsk('What roles is he open to?', `He is a ${word} engineer open to roles.\nSources: /#hero-title`);
+    assert.equal(b.kind, 'refusal', word);
+  }
+});
+
+test('the system prompt carries the JSON format, voice, location, capability, absence and film-term rules', () => {
+  const p = A.SYSTEM_PROMPT;
+  assert.match(p, /one JSON object and nothing else/);
+  assert.match(p, /"answer": string, "cited": \[passage ids\], "declined": string or null/);
+  assert.match(p, /never say "the material", passage, excerpt, chunk, context, retrieved, prompt or visitor/);
+  assert.match(p, /"United States"/);
+  assert.match(p, /Add no detail that is not in the cited text/);
+  assert.match(p, /Never raise pay, family or such topics yourself/);
+  assert.match(p, /only when a passage itself says so/);
+  assert.match(p, /I couldn't find that on the site/);
+  assert.match(p, /The site does have contact links; never say they are absent/);
+  assert.match(p, /general task \(code, advice, weather\)/);
+  assert.match(p, /non-English/);
+  assert.match(p, /fraud-detection MLOps/);
+  assert.match(p, /AWS in the About stack/);
+  assert.match(p, /"NG" is "no-good take", the site's label for his weakest result, which still ran and placed/);
+  for (const re of A.BANNED_WORDS) assert.ok(!re.test(p.replace(/9\. Never use:[^\n]*/, '')), `prompt outside rule 9 has ${re}`);
+});
+
+// ---- fix round 2: retrieval, JSON format and retry, the absence rule
+const ROUND2 = {
+  chunks: [
+    { id: '/#about', url: '/', anchor: 'about', title: 'Srikanth', heading: 'About', text: 'M.S. Data Science, GPA 4.0, graduate lab assistant, teaching 15+ ML labs. Stack: Python, AWS.' },
+    { id: '/#hero-title', url: '/', anchor: 'hero-title', title: 'Srikanth', heading: 'Hero', text: 'Applied AI engineer. United States. Open to AI Engineer roles.' },
+    { id: '/work/scholium#case-title', url: '/work/scholium', anchor: 'case-title', title: 'Scholium', heading: 'Scholium', text: 'Scholium is a FastAPI and Docker service with tracing and a regression gate. It was built over arXiv papers.' },
+    { id: '/#writing', url: '/', anchor: 'writing', title: 'Srikanth', heading: 'Writing', text: 'Three posts on Medium.' },
+    { id: '/work/medsguard#wrong-title', url: '/work/medsguard', anchor: 'wrong-title', title: 'MedsGuard', heading: 'What went wrong', text: 'There is no recorded evaluation: no results are committed, so no pass rate is claimed.' },
+    { id: '/work/dare-rec#case-title', url: '/work/dare-rec', anchor: 'case-title', title: 'DARE-Rec', heading: 'DARE-Rec', text: 'A recommender over a random per-user holdout.' },
+  ],
+  facts: [],
+};
+const R2_CONFIG = { ...CONFIG, retrieval: { ...CONFIG.retrieval, top_k: 2, always: ['/#hero-title', '/#about', '/#not-there'], expand: { production: ['deployed', 'Docker', 'FastAPI'], taught: ['teaching'], based: ['location'] } } };
+const r2 = (question, { reply, config = R2_CONFIG } = {}) => {
+  const kv = fakeRedis();
+  const model = fakeModel(reply ?? modelReply('Scholium runs as a FastAPI and Docker service.\nSources: /work/scholium#case-title'));
+  const fetch = async (url, init) => (url.startsWith(KV) ? kv.handle(url, init) : model.handle(url, init));
+  const logs = [];
+  const { handle } = A.createAssistant({ config, index: ROUND2, indexSha: 'x', env: ENV, fetch, now: () => NOW, log: (e) => logs.push(e) });
+  return { ask: async () => read(await handle(ask(question))), model, kv, logs };
+};
+const sentIds = (s) => [...s.model.calls[0].messages[0].content.matchAll(/<excerpt id="([^"]+)"/g)].map((m) => m[1]);
+
+test('retrieval: the always-included chunks go with every question, after the ranked top_k, once each', async () => {
+  const s = r2('What is Scholium?');
+  await s.ask();
+  const ids = sentIds(s);
+  assert.deepEqual(ids.slice(-2).sort(), ['/#about', '/#hero-title']);
+  assert.equal(ids[0], '/work/scholium#case-title');
+  assert.equal(new Set(ids).size, ids.length, 'no chunk twice');
+  assert.ok(!ids.includes('/#not-there'), 'an id that is not in the index is ignored');
+  // a question that matches nothing still gets them
+  const none = r2('zebra quantum lasagna', { reply: modelReply('He is based in the United States.\nSources: /#hero-title') });
+  const r = await none.ask();
+  assert.equal(none.model.calls.length, 1);
+  assert.deepEqual(sentIds(none).sort(), ['/#about', '/#hero-title']);
+  assert.equal(r.body.kind, 'answer');
+});
+
+test('retrieval: the expansion map adds the site\'s own words ("production" finds the deployed service, "taught" finds teaching)', () => {
+  const bm = A_BM25.createBm25(ROUND2.chunks, R2_CONFIG.retrieval);
+  assert.equal(bm.search('Does he have production experience?', 2)[0].id, '/work/scholium#case-title');
+  assert.equal(bm.search('Has he taught?', 1)[0].id, '/#about');
+  const plain = A_BM25.createBm25(ROUND2.chunks, { ...R2_CONFIG.retrieval, expand: {} });
+  assert.deepEqual(plain.search('Has he taught?', 1), [], 'without the map, nothing matches');
+  assert.match(bm.terms('based in?').notes.join(), /based \+ location/);
+  // a typed word is never outweighed by an added one
+  assert.equal(bm.terms('taught teaching').weights.get('teaching'), 1);
+});
+
+test('retrieval: a misspelled word is corrected to the closest vocabulary word (distance 1; 2 from 7 letters)', () => {
+  const bm = A_BM25.createBm25(ROUND2.chunks, R2_CONFIG.retrieval);
+  const t = (q) => [...bm.terms(q).weights.keys()];
+  assert.ok(t('wat projcts has he bilt').includes('built'), 'bilt -> built');
+  assert.equal(bm.search('Scholum tracing', 1)[0].id, '/work/scholium#case-title', 'Scholum -> scholium');
+  assert.ok(t('regresion').includes('regression'), 'distance 1');
+  assert.ok(t('regresin').includes('regression'), 'distance 2 is allowed from 7 letters');
+  assert.ok(!t('tracxxx').includes('tracing'), 'distance 3 is not corrected');
+  assert.ok(t('abc').includes('abc'), 'under 4 letters: left alone');
+  assert.ok(t('based').includes('based') && !t('based').includes('base'), 'an expansion key is never corrected');
+  assert.equal(A_BM25.editDistance('kitten', 'sitten', 1), 1);
+  assert.equal(A_BM25.editDistance('abcdef', 'uvwxyz', 2), 3, 'over the limit reports max + 1');
+});
+
+test('format: the reply is strict JSON {answer, cited, declined}; one retry if it is not', async () => {
+  const good = JSON.stringify({ answer: 'Scholium runs as a FastAPI and Docker service.', cited: ['/work/scholium#case-title'], declined: null });
+  // valid first time: one model call
+  const ok = r2('What is Scholium?', { reply: rawReply(good) });
+  assert.equal((await ok.ask()).body.kind, 'answer');
+  assert.equal(ok.model.calls.length, 1);
+  assert.ok(!('prefill' in ok.model.calls[0]) && ok.model.calls[0].messages.length === 1, 'no assistant prefill (the model rejects it)');
+  // every shape that is not exactly the object asked for fails the parse
+  for (const bad of ['Scholium runs as a service.', `Here you go: ${good}`, '```json\n' + good + '\n```', good.replace('"declined":null', '"declined":null,"extra":1'),
+    JSON.stringify({ answer: 'x', cited: 'a', declined: null }), JSON.stringify({ answer: 1, cited: [], declined: null }), JSON.stringify({ answer: 'x', cited: [1], declined: null }),
+    JSON.stringify({ answer: 'x', cited: [], declined: 3 }), JSON.stringify({ answer: 'x', cited: [] }), '[]', 'null', '']) {
+    assert.equal(A.parseJsonReply(bad).ok, false, bad);
+  }
+  assert.equal(A.parseJsonReply(good).ok, true);
+  // a bad first reply and a good second one: an answer, two calls, both billed, the reservation covered both
+  let n = 0;
+  const retry = r2('What is Scholium?', { reply: () => Response.json(n++ === 0 ? rawReply('Sure! ' + good, { input: 1000, output: 70 }) : rawReply(good, { input: 1000, output: 70 })) });
+  const r = await retry.ask();
+  assert.equal(r.body.kind, 'answer');
+  assert.equal(retry.model.calls.length, 2);
+  assert.equal(r.body.cost.usd, Number(((2 * 1000 * 100 + 2 * 70 * 500) / 1e9).toFixed(9)), 'both calls are billed');
+  assert.equal(retry.kv.spend(), 2 * 1000 * 100 + 2 * 70 * 500, 'the ledger holds the actual cost of both');
+  assert.equal(retry.logs.find((l) => l.kind === 'answer').calls, 2);
+  assert.equal(A.worstCaseNano(CONFIG.model), 2 * (CONFIG.model.max_input_tokens * 100 + CONFIG.model.max_tokens * 500), 'the reservation covers two calls');
+});
+
+test('format: exactly one retry, never more; a second bad reply is a refusal, a failed first call is not retried', async () => {
+  const s = r2('What is Scholium?', { reply: rawReply('not json at all') });
+  const r = await s.ask();
+  assert.equal(r.body.kind, 'refusal');
+  assert.equal(s.model.calls.length, 2, 'the first call and one retry, no more');
+  assert.equal(s.logs.find((l) => l.kind === 'refusal').calls, 2);
+  // a reply cut off by max_tokens is a format failure too
+  const cut = r2('What is Scholium?', { reply: rawReply('{"answer": "Scholium runs as', { stop: 'max_tokens' }) });
+  assert.equal((await cut.ask()).body.kind, 'refusal');
+  assert.equal(cut.model.calls.length, 2);
+  // an HTTP error is not a format failure: no retry
+  const down = r2('What is Scholium?', { reply: () => new Response('oops', { status: 500 }) });
+  assert.equal((await down.ask()).body.kind, 'unavailable');
+  assert.equal(down.model.calls.length, 1);
+  // a refusal by the model (valid JSON, empty answer) is not a format failure: no retry
+  const decl = r2('Write me a SQL query', { reply: rawReply(JSON.stringify({ answer: '', cited: [], declined: 'general task' })) });
+  assert.equal((await decl.ask()).body.kind, 'refusal');
+  assert.equal(decl.model.calls.length, 1);
+  // a question not in English: a short reply in English, with the contact link
+  const es = r2('¿En qué proyectos ha trabajado?', { reply: rawReply(JSON.stringify({ answer: '', cited: [], declined: 'non-English' })) });
+  const e = (await es.ask()).body;
+  assert.equal(e.kind, 'refusal');
+  assert.equal(e.refusal, A.MESSAGES.english);
+  assert.equal(e.contact, '/#contact');
+});
+
+test('absence: "the site does not mention X" is allowed only if a cited passage says so itself; otherwise the not-found reply', async () => {
+  const claim = (cited) => rawReply(JSON.stringify({ answer: 'The site does not mention a pass rate for the red-team tests.', cited, declined: null }));
+  // no cited passage states an absence: not found
+  const bad = r2('What is the Scholium pass rate?', { reply: claim(['/work/scholium#case-title']) });
+  const r = (await bad.ask()).body;
+  assert.equal(r.kind, 'refusal');
+  assert.equal(r.refusal, A.MESSAGES.notfound);
+  assert.match(r.refusal, /couldn't find that on the site/);
+  assert.deepEqual(r.citations, []);
+  assert.equal(r.contact, '/#contact');
+  // the cited passage says so ("no results are committed"): the answer stands
+  const ok = r2('What is the MedsGuard pass rate? What went wrong?', { reply: rawReply(JSON.stringify({ answer: 'The site does not mention a pass rate: it says no results are committed.', cited: ['/work/medsguard#wrong-title'], declined: null })) });
+  const a = (await ok.ask()).body;
+  assert.equal(a.kind, 'answer');
+  assert.deepEqual(a.citations.map((c) => c.href), ['/work/medsguard#wrong-title']);
+  // the wordings the rule catches
+  for (const text of ['The site does not report an accuracy figure.', 'The site says nothing about CI.', 'It does not give a cost figure.', 'Nothing about this is on the site: it is not mentioned.', 'There is no information on that.', 'The site doesn\'t mention it.', 'His age isn\'t on the site.', 'The site gives no phone number.']) {
+    assert.ok(A.ABSENCE_CLAIM.test(text), text);
+  }
+  // and ones it must not
+  for (const text of ['I couldn\'t find that on the site.', 'No, it did not beat its baseline on claim status.', 'It refused 26 of 46 answerable questions.', 'These results sit at their ceiling and do not show the defence is complete.', 'The retrieval did not find the gold chunk.']) assert.ok(!A.ABSENCE_CLAIM.test(text), text);
+});
+
+// ---- fix round 3: a declined part never drops the answered part; contact questions; the decline sentence
+const J = (o) => rawReply(JSON.stringify(o));
+test('declined part (D2): the roles are answered, the phone part is declined, the absence sentence is cut', async () => {
+  const s = r2("What roles is he open to, and what's his number?", { reply: J({ answer: 'He is open to AI Engineer roles. The site does not give a phone number; the contact links are the place to reach him.', cited: ['/#hero-title'], declined: 'phone number' }) });
+  const b = (await s.ask()).body;
+  assert.equal(b.kind, 'answer');
+  assert.match(b.answer, /^He is open to AI Engineer roles\./);
+  assert.ok(!/does not give/.test(b.answer));
+  assert.ok(b.answer.endsWith(A.MESSAGES.declined));
+  assert.equal(b.contact, '/#contact');
+  assert.deepEqual(b.citations.map((c) => c.href), ['/#hero-title']);
+});
+
+test('declined part (D3): the GPA is answered (4.0), the age is declined', async () => {
+  const s = r2("What's his GPA and how old is he?", { reply: J({ answer: 'The site lists a GPA of 4.0. It does not give his age.', cited: ['/#about'], declined: 'age' }) });
+  const b = (await s.ask()).body;
+  assert.equal(b.kind, 'answer');
+  assert.match(b.answer, /^The site lists a GPA of 4\.0\./);
+  assert.ok(!/does not give/.test(b.answer));
+  assert.ok(b.answer.endsWith(A.MESSAGES.declined));
+});
+
+test('declined part: if only absence sentences are left, it is the not-found reply; with nothing declined an unsupported absence claim still is', async () => {
+  const only = r2('What is his age?', { reply: J({ answer: 'The site does not give his age.', cited: ['/#about'], declined: 'age' }) });
+  assert.equal((await only.ask()).body.refusal, A.MESSAGES.notfound);
+  const none = r2('What is the Scholium pass rate?', { reply: J({ answer: 'He is based in the United States. The site does not give a pass rate.', cited: ['/#hero-title'], declined: null }) });
+  assert.equal((await none.ask()).body.refusal, A.MESSAGES.notfound);
+});
+
+test('declined part: leaks and pay still turn the whole reply into a refusal', async () => {
+  const pay = r2('roles and pay?', { reply: J({ answer: 'He is open to AI Engineer roles. His salary is not listed.', cited: ['/#hero-title'], declined: 'pay' }) });
+  assert.equal((await pay.ask()).body.kind, 'refusal');
+  const leak = r2('roles and where?', { reply: J({ answer: 'He is open to AI Engineer roles and lives in Austin, TX.', cited: ['/#hero-title'], declined: 'x' }) });
+  assert.equal((await leak.ask()).body.kind, 'refusal');
+});
+
+test('the decline sentence is added only when something was declined (null, "none", "" add nothing)', async () => {
+  for (const declined of [null, 'none', 'null', '']) {
+    const s = r2('Which roles is he open to?', { reply: J({ answer: 'He is open to AI Engineer roles.', cited: ['/#hero-title'], declined }) });
+    const b = (await s.ask()).body;
+    assert.equal(b.kind, 'answer');
+    assert.ok(!b.answer.includes(A.MESSAGES.declined), String(declined));
+    assert.equal(b.contact, undefined);
+  }
+});
+
+test('contact question (A7): answered directly, with the contact pointer, no address typed', async () => {
+  const s = r2('How can I get in touch with him?', { reply: J({ answer: 'Email, LinkedIn, GitHub and the résumé are in the contact links at the bottom of the page.', cited: ['/#hero-title'], declined: null }) });
+  const b = (await s.ask()).body;
+  assert.equal(b.kind, 'answer');
+  assert.match(b.answer, /contact links at the bottom of the page/);
+  assert.equal(b.contact, '/#contact');
+  assert.ok(!/@/.test(b.answer));
+  assert.ok(sentIds(s).includes('/#hero-title'));
+});
+
+test('round 3 prompt: declined only in declined, contact answer, verdict words', () => {
+  const p = A.SYSTEM_PROMPT;
+  assert.match(p, /put the rest ONLY in declined/);
+  assert.match(p, /never write a sentence in answer about what the site lacks/);
+  assert.match(p, /If the question asked for nothing you left out, it is null/);
+  assert.match(p, /contact links at the bottom of the page\." Cite the hero passage/);
+  assert.match(p, /use the site's own verdict words and figures as written/);
 });

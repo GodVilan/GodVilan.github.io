@@ -21,7 +21,8 @@
     "note": "Pinned in A2 (2026-11-28): Claude Haiku 5.5, the small Claude model. Never defaulted in code: api/_lib/assistant.mjs refuses to call the model without this id.",
     "api_version": "2026-10-21",
     "max_tokens": 400,
-    "max_input_tokens": 10000,
+    "max_input_tokens": 15000,
+    "calls_per_request": 2,
     "timeout_ms": 25000,
     "price_usd_per_mtok": {
       "input": 0.1,
@@ -32,8 +33,8 @@
       "row": "Claude Haiku 5.5 (for prompts up to 100,000 tokens): base input $0.10 / MTok, output $0.50 / MTok",
       "read": "2026-11-28"
     },
-    "worst_case_usd": 0.0012,
-    "worst_case_note": "Reserved per request before the model call: max_input_tokens x input price + max_tokens x output price = 10,000 x $0.10/1M + 400 x $0.50/1M = $0.0010 + $0.0002 = $0.0012. $0.15 / $0.0012 = 125 worst-case requests per UTC day. The input bound holds because the prompt is cut to fit max_input_tokens counted as UTF-8 bytes plus 64 for message framing (this assumes a token covers at least one byte; not verified against the API: compare usage.input_tokens on the preview); check.mjs fails if the system prompt, the three largest excerpts and the longest question would not fit. The bound is far under the 100,000-token tier."
+    "worst_case_usd": 0.0034,
+    "worst_case_note": "Reserved per request before the first model call: calls_per_request x (max_input_tokens x input price + max_tokens x output price) = 2 x (15,000 x $0.10/1M + 400 x $0.50/1M) = 2 x ($0.0015 + $0.0002) = $0.0034 (fix round 2, 2026-11-29: one retry after a reply that is not the JSON asked for; the prompt now carries up to top_k 5 chunks plus the hero and About). Settled to the actual cost of the calls made, so a request that needs no retry costs a half or less of this. $0.15 / $0.0034 = 44 worst-case requests per UTC day. The input bound holds because the prompt is cut to fit max_input_tokens counted as UTF-8 bytes plus 64 for message framing (this assumes a token covers at least one byte; not verified against the API: compare usage.input_tokens on the preview); check.mjs fails if the system prompt, the five largest excerpts plus the hero and About, and the longest question would not fit. The bound is far under the 100,000-token tier."
   },
   "eval_set": {
     "file": "content/assistant-evals.json",
@@ -45,8 +46,21 @@
     "k1": 1.2,
     "b": 0.75,
     "heading_weight": 2,
-    "note": "scripts/bm25.mjs; why there are no embeddings is in its header comment.",
-    "top_k": 3
+    "note": "scripts/bm25.mjs; why there are no embeddings is in its header comment. top_k is how many ranked chunks the model sees; `always` are added on top of them whatever the question (the hero and About hold his roles, location, education, teaching, internship and stack, and are short). `expand` is the query-expansion map (fix round 2): a typed word adds the site's own words at full weight (chosen after reading the nine failing acceptance questions, not the eval set). Misspellings are corrected against the index vocabulary (edit distance 1, 2 for 7+ letters). Nothing here was tuned on the frozen eval set.",
+    "top_k": 5,
+    "always": ["/#hero-title", "/#about"],
+    "expand": {
+      "based": ["location"], "located": ["location"], "live": ["location"],
+      "graduate": ["education"], "graduated": ["education"], "degree": ["education"], "study": ["education"],
+      "taught": ["teaching"], "teach": ["teaching"], "teaching": ["teaching"],
+      "production": ["deployed", "Docker", "FastAPI", "AWS", "tests"], "deployed": ["deployed", "Docker", "FastAPI", "AWS", "tests"],
+      "deploy": ["deployed", "Docker", "FastAPI", "AWS", "tests"], "shipped": ["deployed", "Docker", "FastAPI", "AWS", "tests"],
+      "written": ["writing", "posts"], "wrote": ["writing", "posts"], "blog": ["writing", "posts"], "posts": ["writing", "posts"], "articles": ["writing", "posts"],
+      "cost": ["billed", "spend", "cost"], "costs": ["billed", "spend", "cost"], "spend": ["billed", "spend", "cost"], "bill": ["billed", "spend", "cost"],
+      "accurate": ["scorecard", "accuracy"], "accuracy": ["scorecard", "accuracy"], "score": ["scorecard", "accuracy"],
+      "ci": ["tests", "regression gate", "GitHub Actions"], "testing": ["tests", "regression gate", "GitHub Actions"],
+      "projects": ["flagship", "archive", "case study"], "built": ["flagship", "archive", "case study"], "build": ["flagship", "archive", "case study"]
+    }
   },
   "input": {
     "max_chars": 300,

@@ -115,6 +115,25 @@ side padding 32px (20px on phones). Touch targets ≥44px. The clapper stripe is
 
 ## 6. Status — update at the end of every phase
 
+**A3 fix round 3 (2026-11-29, from the round-2 review; details in ASSISTANT.md "A3 fix round 3"),
+awaiting Srikanth's commit and his harness run.** Index: list items serialized one line, title first
+(B21's date/title mix-up), new build failure for a Writing date off its title's line; index sha256
+`a28df67e…633e1`, largest prompt 14,987 of 15,000. Declined parts no longer drop the answered part
+(D2, D3); contact questions answered (A7); decline sentence only when something was declined; verdict
+words kept (B3); `npm run acceptance -- --questions <path>`. `npm test` 43/43, `npm run mutants`
+31/31, `npm run check` 0/0. **`npm run a11y` FAIL (1):** 1440 "sri: answer", `userRight` false (the
+visitor's bubble is not right-aligned); it also fails with HEAD's `assistant.js` and nothing in this
+round touches the UI, so it predates round 3; cause not investigated. Harness NOT run here.
+
+**A3 fix round (2026-11-29, from the preview test; details in ASSISTANT.md "A3 fix round"), awaiting
+Srikanth's commit.** Location ("United States" only), mixed questions (answer + fixed declining sentence +
+`contact`; leaks, pay terms, uncited figures and banned words still refuse the whole answer), voice,
+capability and film-term prompt rules, banned words checked on answers. `npm test` 30/30, `npm run
+mutants` 23/23, `npm run check` 0/0, `npm run a11y` PASS. New `npm run acceptance` (real handler, real
+model, faked Upstash): baseline 26 of 57 questions with auto-check failures, final 12; open items are
+retrieval returning nothing (A3, A5, A8, C1, H1, H2), model variance (A2, F2, G3) and bare "pay" not
+matched. Largest prompt 9,911 of 10,000. Real calls ~$0.04 in all.
+
 **Phase A3 (assistant UI "Sri", ASSISTANT.md): rebuilt 2026-11-28/29 on branch `assistant` after
 v1-live's Sri; Srikanth's 2026-11-29 decisions applied (phone scroll reveal, recruiter chips, Résumé
 PDF spacing, the overlap rule, the nudge fading at every width); awaiting his commit. No real API call

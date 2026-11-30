@@ -40,6 +40,7 @@ const BLOCK = new Set(['p', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'div', 'se
   'figcaption', 'table', 'caption', 'tr', 'dl', 'dt', 'dd', 'ol', 'ul', 'pre', 'header', 'footer', 'blockquote']);
 const AUDIT_OPEN = '\u0001';
 const AUDIT_CLOSE = '\u0002';
+const TITLE = '\u0003';
 
 const attr = (attrs, name) => {
   const m = attrs.match(new RegExp(`(?:^|\\s)${name}(?:\\s*=\\s*"([^"]*)")?(?=\\s|/|$)`, 'i'));
@@ -91,8 +92,24 @@ export function extractChunks(html, url) {
       for (const f of stack.splice(i)) {
         if (f.skip) skip--;
         if (f.audit && !skip) emit(AUDIT_CLOSE);
+        if (f.item && !skip) {
+          const outerItem = [...stack].reverse().find((g) => g.item);
+          if (outerItem) outerItem.item.nested = true;
+          const ch = f.item.chunk ?? current;
+          if (ch && !f.item.nested) {
+            const seg = ch.parts.slice(f.item.start).join('');
+            if (!/[\u0001\u0002]| \| /.test(seg)) {
+              const lines = tidy(seg).split('\n');
+              const ti = Math.max(0, lines.findIndex((l) => l.includes(TITLE)));
+              const title = lines[ti].replace(TITLE, '').trim();
+              const rest = lines.filter((_, k) => k !== ti).map((l) => l.replace(TITLE, '').trim()).filter(Boolean);
+              ch.parts.length = f.item.start;
+              ch.parts.push(rest.length ? `${title} \u2014 ${rest.join(' \u00b7 ')}` : title, '\n');
+            }
+          }
+        }
         if (f.heading && f.heading.headingParts) {
-          f.heading.heading = tidy(f.heading.headingParts.join(' ')).replace(/\n/g, ' ');
+          f.heading.heading = tidy(f.heading.headingParts.join(' ').replace(/\u0003/g, '')).replace(/\n/g, ' ');
           f.heading.headingParts = null;
         }
         if (!skip) emit(BLOCK.has(f.tag) ? '\n' : ' '); // inline tags too: "In" + "Statement" stay two words
@@ -111,7 +128,7 @@ export function extractChunks(html, url) {
       if (tag === 'img' && !skip) { const alt = attr(attrs, 'alt'); if (alt) emit(` ${decode(alt)} `); }
       continue;
     }
-    const frame = { tag, owner: null, skip: false, heading: null, audit: false };
+    const frame = { tag, owner: null, skip: false, heading: null, audit: false, item: null };
     const hidden = attr(attrs, 'aria-hidden') === 'true' || attr(attrs, 'hidden') !== null || attr(attrs, 'data-ask') !== null; // data-ask: the assistant's own button label (A3), not knowledge
     if (SKIP.has(tag) || hidden) { frame.skip = true; skip++; stack.push(frame); continue; }
     if (skip) { stack.push(frame); continue; }
@@ -133,13 +150,19 @@ export function extractChunks(html, url) {
       frame.heading = current;
     }
     if (attr(attrs, 'data-audit') !== null) { frame.audit = true; emit(AUDIT_OPEN); }
+    // A list item without its own chunk is written as ONE line, title first (round 3): fields that
+    // belong together stay together, whatever order the page shows them in.
+    if ((tag === 'li' || tag === 'article') && !frame.owner && !stack.some((g) => g.audit)) {
+      frame.item = { chunk: current, start: current ? current.parts.length : 0, nested: false };
+    }
+    if (isHeading) { const it = [...stack].reverse().find((g) => g.item); if (it && !it.item.title) { it.item.title = true; emit(TITLE); } }
     stack.push(frame);
   }
 
   const out = [];
   for (const c of chunks) {
     const raw = c.parts.join('');
-    const text = tidy(raw.replace(/[\u0001\u0002]/g, ''));
+    const text = tidy(raw.replace(/[\u0001\u0002\u0003]/g, ''));
     if (!text) continue;
     // A data-audit block must sit whole inside one chunk, so the claim never travels without its retraction.
     const opens = raw.split(AUDIT_OPEN).length - 1;
@@ -249,6 +272,13 @@ export function indexErrors(index, facts) {
   for (const c of index.chunks) {
     if (!c.anchor || !c.id.includes('#')) errors.push(`${c.url}: a chunk with no anchor`);
     scan(`index ${c.id}`, `${c.title}\n${c.heading}\n${c.text}`);
+  }
+  // Round 3: a Writing item's date must sit on the same line as its title ("Title — Aug 15, 2026 · 31 min").
+  const DATE = /\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{1,2}, \d{4}/;
+  for (const c of index.chunks.filter((x) => x.anchor === 'writing')) {
+    const items = c.text.split('\n').filter((l) => DATE.test(l));
+    if (!items.length) errors.push(`index ${c.id}: no dated Writing item found`);
+    for (const l of items) if (!/^.{3,} \u2014 .*\b[A-Z][a-z]{2}[a-z]* \d{1,2}, \d{4}/.test(l)) errors.push(`index ${c.id}: a Writing item's date is not on its title's line: "${l.slice(0, 80)}"`);
   }
   for (const f of index.facts) scan(`index fact ${f.id}`, f.value);
   for (const p of index.pages) scan(`index page ${p.url}`, p.title);

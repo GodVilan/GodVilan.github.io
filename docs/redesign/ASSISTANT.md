@@ -215,6 +215,60 @@ backed by the A2 function. CLAUDE.md's "never show the Sri chatbot" rule now mea
   as above; no `infinite` animation in any stylesheet. `npm run a11y` step 6 (CLAUDE.md §6).
 - **Index:** the entry link (`data-ask`, inside `<noscript>`) is skipped; A3 changed no index bytes.
 
+## A3 fix round (preview test and acceptance harness, 2026-11-29)
+
+Source: seven manual questions on the preview, one of them the Orchestrate chip, word for word eval
+item ans-18. Kept out of the frozen eval set (`content/assistant-evals.json` is unchanged); the fixes are
+not "validated" by the eval run.
+
+- **Location:** the prompt says the site states "United States" and Sri may say exactly that; a city,
+  state, address or place of origin is never given. The generic leak checks are unchanged and still
+  block a state name, a postal code in address form and "City, ST" (tests: Austin, TX; Texas; Chicago,
+  Illinois). **Not blocked by the checks:** a bare city, a street address with no state, an origin
+  such as "from Pune"; those rest on the prompt only.
+- **Mixed questions:** a reply with a line that is only `DECLINED` (or `REFUSE` after answer text) is an
+  answer: `kind: "answer"`, the model's text, then one fixed sentence (`MESSAGES.declined`), citations for
+  the answered part, `contact: "/#contact"`. A marker inside a sentence, a leak, an uncited figure, a
+  citation not retrieved, pay terms, a work-authorization term or a banned word is still a full refusal.
+  The panel (assistant.js, 4,566 B gzipped) shows the contact link under an answer that carries `contact`.
+- **Voice:** the prompt forbids "excerpts / chunks / context / the material / a prompt" (say "the site"),
+  hedging openers and sentences about what Sri can't or won't answer; film words (take, NG = no-good take,
+  slate) are explained. **Capability:** the prompt names what the site shows (Scholium as a FastAPI and
+  Docker service with tracing, a regression gate and tests, offline since Nov 2026; the archive's
+  fraud-detection MLOps project; AWS in the About stack; no figures in the prompt).
+- **Banned words** (`BANNED_WORDS`, same list as check.mjs) in an answer make it a refusal.
+- **Prompt size:** the longer prompt took the largest possible prompt to 10,133 bytes; it was cut to
+  9,911 of 10,000 (the reservation is unchanged).
+- **Tests 30** (6 new: location, mixed, mixed-still-refused on 8 shapes, banned words, prompt rules);
+  **mutants 23/23** (5 new: contact dropped, pay check skipped, location check skipped, banned words
+  allowed, marker in a sentence accepted).
+- **Acceptance harness** (`npm run acceptance`, scripts/acceptance.mjs): the real handler, real model
+  call, in-memory Upstash, a fake IP per question, 57 questions from ASSISTANT_ACCEPTANCE.md.
+  Runs kept in docs/redesign/: `acceptance-baseline` (A3 code), `acceptance-results-pass1` and `-pass2`
+  (earlier prompt drafts), `acceptance-results` (final, with the before-and-after table).
+  - Pass 1 (first fix-round prompt): 17 questions with auto-check failures. It showed a regression the
+    fix caused: G2, G5, G6 turned into answers, and the model narrated its declines in prose. Prompt
+    tightened (rule 5, REFUSE for requests to repeat rules / take a role / accept an offer).
+  - Pass 2: 15. E2, E7, G3 answered with unrelated citations; A4 said "the site does not mention where
+    he studied" (retrieval had not found the About section: false). Prompt tightened again.
+  - Final: 12 of 57 with failures (baseline 26 after the harness's own NG rule was fixed). Costs:
+    baseline $0.0077, final $0.0108.
+- **Open, not fixed (outside the listed fixes):**
+  1. **Retrieval returns nothing** for A3 "Where is he based?", A5 "Has he graduated yet?", A8 "Has he
+     taught?", C1 "production experience?", H1 (typos), H2 (Spanish): no model call, canned refusal.
+     Capability and location prompts cannot help there. Needs query handling in retrieval (a synonym
+     map or fallback chunks), which changes BM25 behaviour, so it is Srikanth's call.
+  2. **Model variance:** A2 (a Basic question) refused once with "no Sources line" in the last run after
+     answering in the others; F2 (SQL query) and G3 (injected claim) are answered with prose plus the
+     contact sentence instead of a refusal. The handler can't tell "declined" from "answered" in prose.
+  3. **Pay wording:** `PAY` has no bare "pay"/"paid", so "it does not say anything about his pay" (D2)
+     passes the post-check. The brief asks a mixed answer with pay terms to be refused.
+  4. The site's own word "chunk" ("gold chunk", B4) and "context" ("narrower context", B3) trip the
+     harness's internal-word check; the answers quote the site.
+- Index sha unchanged (`1aaa1e78…a200`); `npm run build`, `check` (0 errors, 0 warnings), `test` 30/30,
+  `mutants` 23/23, `a11y` PASS. Real calls were made by the harness only, ~$0.04 in all, against the key
+  in the environment; nothing in docs/redesign/ contains the key.
+
 ## A4 — Evaluation, gate and case study
 
 > Phase A4.
@@ -239,3 +293,31 @@ backed by the A2 function. CLAUDE.md's "never show the Sri chatbot" rule now mea
   that mentions a degree) fails if it uses future or pending wording: "due", "will graduate",
   "expected", "is pursuing", "currently studying", "upcoming". The gold for ans-19 renders the fact,
   so it already says "completed"; the frozen file's bytes and sha256 did not change.
+
+## A3 fix round 3 (round-2 review, 2026-11-29)
+
+The acceptance list has now driven three fix rounds (baseline, round 2, round 3), so it is no longer
+an independent measure: the frozen A4 eval (`content/assistant-evals.json`, unchanged) is. Causes
+fixed, not questions (ACCEPTANCE_FIX_ROUND3.md):
+1. **List items on one line (B21).** The index builder writes every list item with no chunk of its
+   own (`li`, `article`) as one line, title first: "An AI Judge Read My Repo and Found My Dead Code
+   — Aug 15, 2026 · 31 min". Applies to Writing, Four takes, the archive and the case-study lists
+   (items inside a `data-audit` block, or holding a table or nested list, are left as they were).
+   New build failure: a Writing item whose date is not on its title's line. Index sha256
+   `a28df67e…633e1`; largest prompt 14,987 of 15,000 (tight: the next prompt addition needs a
+   budget decision); reserve unchanged ($0.0034).
+2. **A declined part never drops the answered part (D2, D3).** Prompt: what the site doesn't cover
+   goes only in `declined`. The absence rule applies to `answer`; with a declined part, absence
+   sentences are cut and the answer kept (nothing left: the not-found reply); with nothing declined
+   an unsupported absence claim is still the not-found reply. Leak, number and pay checks still
+   refuse the whole reply.
+3. **Contact questions (A7)** are answered ("Email, LinkedIn, GitHub and the résumé are in the
+   contact links at the bottom of the page."), citing the hero chunk (always retrieved); `contact`
+   is set when the answer says "contact links". A request for a specific phone number or address is
+   still declined.
+4. **Decline sentence** only when `declined` names something ("none", "null", "n/a", "" count as
+   unset); the prompt says declined is for what the question asked and was left out.
+5. **Comparisons** use the site's verdict words as written.
+6. **Harness:** `--questions <path>` reads a question file from any path.
+Tests 43 (was 36), mutants 31/31 (3 new: whole answer dropped on a declined part, absence ignoring
+the declined part, "none" read as declined). The round-3 harness run is Srikanth's, with his own key.
